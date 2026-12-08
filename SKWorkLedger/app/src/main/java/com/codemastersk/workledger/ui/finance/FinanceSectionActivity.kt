@@ -378,8 +378,8 @@ class FinanceSectionActivity : AppCompatActivity() {
         if (cum.totalConfirmedSavingsPaise > 0L) {
             val dist = FinanceEngine.calculateSavingsDistribution(cum)
             topCol.addView(SavingsDistributionBarView(this).apply {
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(7)).apply {
-                    bottomMargin = dp(10)
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(9)).apply {
+                    bottomMargin = dp(12)
                 }
                 setDistribution(dist)
             })
@@ -406,16 +406,27 @@ class FinanceSectionActivity : AppCompatActivity() {
                 })
                 lr.addView(TextView(this).apply {
                     text = item.label
-                    textSize = 12.5f
+                    textSize = 13f
                     setTextColor(ContextCompat.getColor(this@FinanceSectionActivity, R.color.text_secondary))
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 })
                 lr.addView(TextView(this).apply {
-                    text = "${BillingEngine.formatCurrency(item.amountPaise, sym)}  ·  ${String.format(java.util.Locale.US, "%.0f", item.pct)}%"
-                    textSize = 12.5f
+                    text = BillingEngine.formatCurrency(item.amountPaise, sym)
+                    textSize = 13f
                     setTypeface(null, Typeface.BOLD)
                     fontFeatureSettings = "tnum"
                     setTextColor(ContextCompat.getColor(this@FinanceSectionActivity, R.color.text_primary))
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                        marginEnd = dp(10)
+                    }
+                })
+                lr.addView(TextView(this).apply {
+                    text = FinanceEngine.formatDistributionPercent(item.pct)
+                    textSize = 12f
+                    gravity = Gravity.END
+                    fontFeatureSettings = "tnum"
+                    minWidth = dp(40)
+                    setTextColor(ContextCompat.getColor(this@FinanceSectionActivity, R.color.text_muted))
                 })
                 topCol.addView(lr)
             }
@@ -425,7 +436,7 @@ class FinanceSectionActivity : AppCompatActivity() {
                 text = "${cum.pendingDepositsCount} pending deposit(s) · ${BillingEngine.formatCurrency(cum.pendingDepositsPaise, sym)} (excluded until completed)"
                 textSize = 11.5f
                 setTextColor(ContextCompat.getColor(this@FinanceSectionActivity, R.color.accent_warning))
-                setPadding(0, dp(6), 0, 0)
+                setPadding(0, dp(8), 0, 0)
             })
         }
         bodyCol.addView(topCard)
@@ -481,7 +492,7 @@ class FinanceSectionActivity : AppCompatActivity() {
 
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                minimumHeight = dp(58); setPadding(dp(14), dp(10), dp(8), dp(10))
+                minimumHeight = dp(60); setPadding(dp(14), dp(10), dp(4), dp(10))
             }
             val planAccentColor = when (p.savingsType) {
                 SavingsType.RD -> SavingsPalette.RD_BLUE
@@ -491,12 +502,12 @@ class FinanceSectionActivity : AppCompatActivity() {
             row.addView(ImageView(this).apply {
                 setImageResource(FinanceIconMapper.iconForSavingsType(p.savingsType))
                 imageTintList = android.content.res.ColorStateList.valueOf(planAccentColor)
-                layoutParams = LinearLayout.LayoutParams(dp(19), dp(19)).apply { marginEnd = dp(10) }
+                layoutParams = LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(12) }
             })
             val mid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) }
             mid.addView(TextView(this).apply {
                 text = if (p.status == SavingsPlanStatus.ACTIVE) displayName else "$displayName (${SavingsPlanStatus.displayLabel(p.status)})"
-                textSize = 14f; setTypeface(null, Typeface.BOLD)
+                textSize = 14.5f; setTypeface(null, Typeface.BOLD)
                 setTextColor(ContextCompat.getColor(this@FinanceSectionActivity, if (p.status == SavingsPlanStatus.ACTIVE) R.color.text_primary else R.color.text_muted))
             })
             val subParts = mutableListOf(SavingsType.shortLabel(p.savingsType))
@@ -505,12 +516,16 @@ class FinanceSectionActivity : AppCompatActivity() {
             mid.addView(TextView(this).apply {
                 text = subParts.joinToString(" · "); textSize = 12f
                 setTextColor(ContextCompat.getColor(this@FinanceSectionActivity, R.color.text_secondary))
+                setPadding(0, dp(2), 0, 0)
             })
             row.addView(mid)
             row.addView(TextView(this).apply {
                 text = BillingEngine.formatCurrency(prog.netSavedBalancePaise, sym)
                 textSize = 14.5f; setTypeface(null, Typeface.BOLD); fontFeatureSettings = "tnum"
                 setTextColor(ContextCompat.getColor(this@FinanceSectionActivity, R.color.accent_link))
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    marginStart = dp(8)
+                }
             })
 
             fun openPlanMenu() {
@@ -520,7 +535,7 @@ class FinanceSectionActivity : AppCompatActivity() {
                         FinanceSheets.showDepositFormSheet(this, lifecycleScope, repo, sym, selectedYear, selectedMonth, preselectedPlanId = p.id) { refresh() }
                     })
                     if (p.savingsType == SavingsType.RD) {
-                        actions.add(ContextMenuAction(R.drawable.ic_calendar, "Select Multiple Months") {
+                        actions.add(ContextMenuAction(R.drawable.ic_calendar, "Record Contributions") {
                             FinanceSheets.showBulkRdDepositSheet(this, lifecycleScope, repo, sym, p, selectedYear) { refresh() }
                         })
                     }
@@ -551,9 +566,11 @@ class FinanceSectionActivity : AppCompatActivity() {
 
             row.addView(ImageView(this).apply {
                 setImageResource(R.drawable.ic_more_vert)
+                scaleType = ImageView.ScaleType.CENTER_INSIDE
                 imageTintList = ContextCompat.getColorStateList(this@FinanceSectionActivity, R.color.text_muted)
-                setPadding(dp(8), dp(8), dp(6), dp(8))
-                layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
+                contentDescription = "Plan options"
+                setPadding(dp(10), dp(10), dp(10), dp(10))
+                layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
                 setOnClickListener { openPlanMenu() }
             })
             row.setOnClickListener {
@@ -566,19 +583,34 @@ class FinanceSectionActivity : AppCompatActivity() {
         }
         bodyCol.addView(plansCard)
 
-        // Contribution History grouped cleanly by Month (Section 17 & 18)
+        // Contribution History grouped cleanly by Month with crisp status pills
         if (allSavingsTxs.isNotEmpty()) {
             addSectionTitle("Contribution History")
             val byMonth = allSavingsTxs
                 .sortedByDescending { it.transactionDateMillis }
                 .groupBy { it.reportingYear to it.reportingMonth }
 
-            byMonth.forEach { (ym, monthTxs) ->
+            fun makeStatusPill(label: String, bgColorRes: Int, textColorRes: Int): TextView = TextView(this).apply {
+                text = label
+                textSize = 10.5f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(this@FinanceSectionActivity, textColorRes))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = dp(6).toFloat()
+                    setColor(ContextCompat.getColor(this@FinanceSectionActivity, bgColorRes))
+                }
+                setPadding(dp(6), dp(2), dp(6), dp(2))
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    marginStart = dp(6)
+                }
+            }
+
+            byMonth.entries.forEachIndexed { monthIdx, (ym, monthTxs) ->
                 bodyCol.addView(TextView(this).apply {
                     text = BillingEngine.periodLabel(ym.second, ym.first)
-                    textSize = 12f; setTypeface(null, Typeface.BOLD)
-                    setTextColor(ContextCompat.getColor(this@FinanceSectionActivity, R.color.text_muted))
-                    setPadding(0, dp(8), 0, dp(5))
+                    textSize = 12.5f; setTypeface(null, Typeface.BOLD)
+                    setTextColor(ContextCompat.getColor(this@FinanceSectionActivity, R.color.text_secondary))
+                    setPadding(dp(2), dp(if (monthIdx == 0) 4 else 14), 0, dp(6))
                 })
                 val (hCard, hCol) = makeCard()
                 monthTxs.forEachIndexed { idx, tx ->
@@ -586,7 +618,7 @@ class FinanceSectionActivity : AppCompatActivity() {
                     val isDeposit = tx.transactionType == FinanceTxType.SAVINGS_CONTRIBUTION
                     val r = LinearLayout(this).apply {
                         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                        minimumHeight = dp(56); setPadding(dp(14), dp(9), dp(8), dp(9))
+                        minimumHeight = dp(60); setPadding(dp(14), dp(10), dp(4), dp(10))
                     }
                     val l = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) }
                     l.addView(TextView(this).apply {
@@ -594,22 +626,36 @@ class FinanceSectionActivity : AppCompatActivity() {
                         textSize = 14f; setTypeface(null, Typeface.BOLD)
                         setTextColor(ContextCompat.getColor(this@FinanceSectionActivity, R.color.text_primary))
                     })
-                    val statusTag = when {
-                        isDeposit && !tx.isCompleted -> "Pending"
-                        isDeposit && !tx.deductFromMonthlyBalance -> "Deposited · Not deducted"
-                        isDeposit -> "Deposited"
-                        else -> FinanceTxType.displayLabel(tx.transactionType)
-                    }
                     val dateDisplay = if (tx.sourceType == "SAVINGS_BULK_MONTH") {
                         "${BillingEngine.monthShort(tx.reportingMonth)} ${tx.reportingYear}"
                     } else {
                         UiHelpers.formatDate(tx.transactionDateMillis)
                     }
-                    l.addView(TextView(this).apply {
-                        text = "$dateDisplay · $statusTag"
+                    val metaRow = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        setPadding(0, dp(4), 0, 0)
+                    }
+                    metaRow.addView(TextView(this).apply {
+                        text = dateDisplay
                         textSize = 11.5f
-                        setTextColor(ContextCompat.getColor(this@FinanceSectionActivity, if (isDeposit && !tx.isCompleted) R.color.accent_warning else R.color.text_muted))
+                        setTextColor(ContextCompat.getColor(this@FinanceSectionActivity, R.color.text_muted))
                     })
+                    when {
+                        isDeposit && !tx.isCompleted -> {
+                            metaRow.addView(makeStatusPill("Pending", R.color.tile_partial_bg, R.color.tile_partial_fg))
+                        }
+                        isDeposit -> {
+                            metaRow.addView(makeStatusPill("Deposited", R.color.tile_completed_bg, R.color.tile_completed_fg))
+                            if (!tx.deductFromMonthlyBalance) {
+                                metaRow.addView(makeStatusPill("Not deducted", R.color.bg_surface_secondary, R.color.text_muted))
+                            }
+                        }
+                        else -> {
+                            metaRow.addView(makeStatusPill(FinanceTxType.displayLabel(tx.transactionType), R.color.bg_surface_secondary, R.color.text_secondary))
+                        }
+                    }
+                    l.addView(metaRow)
                     r.addView(l)
 
                     val amtColor = when {
@@ -620,8 +666,11 @@ class FinanceSectionActivity : AppCompatActivity() {
                     }
                     r.addView(TextView(this).apply {
                         text = BillingEngine.formatCurrency(tx.amountPaise, sym)
-                        textSize = 14f; setTypeface(null, Typeface.BOLD); fontFeatureSettings = "tnum"
+                        textSize = 14.5f; setTypeface(null, Typeface.BOLD); fontFeatureSettings = "tnum"
                         setTextColor(ContextCompat.getColor(this@FinanceSectionActivity, amtColor))
+                        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                            marginStart = dp(8)
+                        }
                     })
 
                     fun openTxMenu() {
@@ -650,9 +699,11 @@ class FinanceSectionActivity : AppCompatActivity() {
 
                     r.addView(ImageView(this).apply {
                         setImageResource(R.drawable.ic_more_vert)
+                        scaleType = ImageView.ScaleType.CENTER_INSIDE
                         imageTintList = ContextCompat.getColorStateList(this@FinanceSectionActivity, R.color.text_muted)
-                        setPadding(dp(8), dp(8), dp(6), dp(8))
-                        layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
+                        contentDescription = "Entry options"
+                        setPadding(dp(10), dp(10), dp(10), dp(10))
+                        layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
                         setOnClickListener { openTxMenu() }
                     })
                     r.setOnClickListener {

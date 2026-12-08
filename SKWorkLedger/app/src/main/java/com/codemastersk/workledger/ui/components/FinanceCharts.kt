@@ -3,6 +3,7 @@ package com.codemastersk.workledger.ui.components
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.util.AttributeSet
 import android.view.View
@@ -43,6 +44,7 @@ class SavingsDistributionBarView @JvmOverloads constructor(
     private val fdPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = SavingsPalette.FD_AMBER; style = Paint.Style.FILL }
     private val genPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = SavingsPalette.GENERAL_EMERALD; style = Paint.Style.FILL }
     private val rect = RectF()
+    private val clipPath = Path()
 
     fun setDistribution(distribution: SavingsDistribution) {
         dist = distribution
@@ -66,18 +68,25 @@ class SavingsDistributionBarView @JvmOverloads constructor(
         ).filter { it.first > 0f }
         if (parts.isEmpty()) return
 
-        val gap = if (parts.size > 1) 2.5f * resources.displayMetrics.density else 0f
+        clipPath.reset()
+        clipPath.addRoundRect(rect, r, r, Path.Direction.CW)
+        val saveCount = canvas.save()
+        canvas.clipPath(clipPath)
+
+        val gap = if (parts.size > 1) 2f * resources.displayMetrics.density else 0f
         val availW = (w - gap * (parts.size - 1)).coerceAtLeast(1f)
+        val minSegW = 4f * resources.displayMetrics.density
         var x = 0f
         parts.forEachIndexed { idx, (ratio, paint) ->
-            val segW = if (idx == parts.lastIndex) (w - x).coerceAtLeast(0f) else (availW * ratio).coerceAtLeast(h)
+            val segW = if (idx == parts.lastIndex) (w - x).coerceAtLeast(0f) else (availW * ratio).coerceAtLeast(minSegW)
             val right = minOf(w, x + segW)
             if (right > x) {
                 rect.set(x, 0f, right, h)
-                canvas.drawRoundRect(rect, r, r, paint)
+                canvas.drawRect(rect, paint)
             }
             x = right + gap
         }
+        canvas.restoreToCount(saveCount)
     }
 }
 

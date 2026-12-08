@@ -213,6 +213,13 @@ object UiHelpers {
             isChecked = initialChecked
             isClickable = false
             isFocusable = false
+            buttonTintList = android.content.res.ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(
+                    ContextCompat.getColor(ctx, R.color.accent_primary),
+                    ContextCompat.getColor(ctx, R.color.text_muted)
+                )
+            )
             minWidth = 0
             minimumWidth = 0
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -272,7 +279,7 @@ object UiHelpers {
 
     fun createExpandedBottomSheet(ctx: Context, title: String): Triple<BottomSheetDialog, LinearLayout, NestedScrollView> {
         val dialog = BottomSheetDialog(ctx, R.style.ThemeOverlay_App_BottomSheetDialog)
-        val basePadH = dp(ctx, 20)
+        val basePadH = dp(ctx, 16)
         val basePadTop = dp(ctx, 12)
         val basePadBottom = dp(ctx, 20)
         val wrapper = LinearLayout(ctx).apply {
@@ -637,10 +644,11 @@ object UiHelpers {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
         val arrow = ImageView(ctx).apply {
-            setImageResource(R.drawable.ic_chevron_right)
-            rotation = 90f
-            imageTintList = ContextCompat.getColorStateList(ctx, R.color.text_muted)
-            layoutParams = LinearLayout.LayoutParams(dp(ctx, 20), dp(ctx, 20))
+            setImageResource(R.drawable.ic_chevron_down)
+            imageTintList = ContextCompat.getColorStateList(ctx, R.color.text_secondary)
+            layoutParams = LinearLayout.LayoutParams(dp(ctx, 22), dp(ctx, 22)).apply {
+                marginStart = dp(ctx, 6)
+            }
         }
         box.addView(tvValue)
         box.addView(arrow)
@@ -771,10 +779,11 @@ object UiHelpers {
 
         box.addView(tvVal)
         box.addView(ImageView(ctx).apply {
-            setImageResource(R.drawable.ic_chevron_right)
-            rotation = 90f
-            imageTintList = ContextCompat.getColorStateList(ctx, R.color.text_muted)
-            layoutParams = LinearLayout.LayoutParams(dp(ctx, 20), dp(ctx, 20))
+            setImageResource(R.drawable.ic_chevron_down)
+            imageTintList = ContextCompat.getColorStateList(ctx, R.color.text_secondary)
+            layoutParams = LinearLayout.LayoutParams(dp(ctx, 22), dp(ctx, 22)).apply {
+                marginStart = dp(ctx, 6)
+            }
         })
 
         box.setOnClickListener {
@@ -1072,6 +1081,11 @@ object UiHelpers {
         parent.addView(toggle)
         parent.addView(section)
         return section
+    }
+
+    fun setPrimaryButtonEnabled(btn: MaterialButton, enabled: Boolean) {
+        btn.isEnabled = enabled
+        btn.alpha = if (enabled) 1f else 0.45f
     }
 
     fun addPrimarySheetButton(ctx: Context, parent: LinearLayout, text: String, onClick: () -> Unit): MaterialButton {

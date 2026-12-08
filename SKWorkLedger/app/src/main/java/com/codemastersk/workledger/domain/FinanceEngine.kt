@@ -693,4 +693,19 @@ object FinanceEngine {
             BillingEngine.formatCurrency(paise, symbol)
         }
     }
+
+    /**
+     * Formats a percentage with at most 1 decimal place (omitting ".0" for whole values),
+     * e.g. 66.666 -> "66.7%", 50.0 -> "50%", 0.0 -> "0%".
+     */
+    fun formatDistributionPercent(pct: Double): String {
+        val rounded = BigDecimal.valueOf(pct.coerceIn(0.0, 100.0))
+            .setScale(1, RoundingMode.HALF_UP)
+        val stripped = rounded.stripTrailingZeros()
+        return if (stripped.scale() <= 0) {
+            "${rounded.toInt()}%"
+        } else {
+            "${rounded.toPlainString()}%"
+        }
+    }
 }

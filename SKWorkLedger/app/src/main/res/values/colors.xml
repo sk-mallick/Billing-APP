@@ -51,6 +51,16 @@
     <color name="status_neutral">@color/text_secondary</color>
     <color name="status_neutral_bg">@color/bg_elevated</color>
 
+    <!-- Month Tile & Status Pill Tokens (Light) -->
+    <color name="tile_selected_bg">#DBEAFE</color>
+    <color name="tile_selected_fg">#1D4ED8</color>
+    <color name="tile_completed_bg">#DCFCE7</color>
+    <color name="tile_completed_border">#22C55E</color>
+    <color name="tile_completed_fg">#15803D</color>
+    <color name="tile_partial_bg">#FEF3C7</color>
+    <color name="tile_partial_border">#D97706</color>
+    <color name="tile_partial_fg">#B45309</color>
+
     <color name="black">#000000</color>
     <color name="white">#FFFFFF</color>
 </resources>

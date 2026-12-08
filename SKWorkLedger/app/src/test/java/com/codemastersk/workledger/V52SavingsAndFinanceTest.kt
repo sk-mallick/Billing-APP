@@ -247,4 +247,13 @@ class V52SavingsAndFinanceTest {
         assertEquals(false, slots[11]!!.isCompleted)
         assertEquals(300000L, slots[11]!!.remainingPaise)
     }
+
+    @Test
+    fun testM_distributionPercentFormattingMaxOneDecimal() {
+        assertEquals("66.7%", FinanceEngine.formatDistributionPercent(66.666))
+        assertEquals("33.3%", FinanceEngine.formatDistributionPercent(33.333))
+        assertEquals("50%", FinanceEngine.formatDistributionPercent(50.0))
+        assertEquals("100%", FinanceEngine.formatDistributionPercent(100.0))
+        assertEquals("0%", FinanceEngine.formatDistributionPercent(0.0))
+    }
 }

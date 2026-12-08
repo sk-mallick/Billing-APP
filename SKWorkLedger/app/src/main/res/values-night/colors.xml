@@ -39,4 +39,14 @@
 
     <color name="progress_track">#262626</color>
     <color name="avatar_bg">#1E1E1E</color>
+
+    <!-- Month Tile & Status Pill Tokens (Charcoal Dark) -->
+    <color name="tile_selected_bg">#1A2942</color>
+    <color name="tile_selected_fg">#93C5FD</color>
+    <color name="tile_completed_bg">#112A1F</color>
+    <color name="tile_completed_border">#34D399</color>
+    <color name="tile_completed_fg">#6EE7B7</color>
+    <color name="tile_partial_bg">#2B210E</color>
+    <color name="tile_partial_border">#FBBF24</color>
+    <color name="tile_partial_fg">#FCD34D</color>
 </resources>

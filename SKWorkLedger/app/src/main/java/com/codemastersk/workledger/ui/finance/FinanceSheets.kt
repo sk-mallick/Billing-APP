@@ -203,7 +203,13 @@ object FinanceSheets {
         }
         val cb = CheckBox(ctx).apply {
             isChecked = initialChecked
-            buttonTintList = ContextCompat.getColorStateList(ctx, R.color.accent_primary)
+            buttonTintList = android.content.res.ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(
+                    ContextCompat.getColor(ctx, R.color.accent_primary),
+                    ContextCompat.getColor(ctx, R.color.text_muted)
+                )
+            )
             minWidth = 0; minHeight = 0
             layoutParams = LinearLayout.LayoutParams(dp(ctx, 32), dp(ctx, 32)).apply {
                 marginEnd = dp(ctx, 8)
@@ -212,7 +218,7 @@ object FinanceSheets {
         val textCol = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                topMargin = dp(ctx, 4)
+                topMargin = dp(ctx, 5)
             }
         }
         val tvLabel = TextView(ctx).apply {
@@ -684,17 +690,42 @@ object FinanceSheets {
                 // 1. Savings Plan dropdown (icon + distinguishable name + contextual New Savings Plan)
                 lateinit var planDropdown: IconDropdownField
                 lateinit var curAmt: com.codemastersk.workledger.ui.CurrencyInputField
-                val tvBulkRdLink = TextView(ctx).apply {
-                    text = "Select Multiple Months →"
-                    textSize = 13f
-                    setTypeface(null, Typeface.BOLD)
-                    setTextColor(ContextCompat.getColor(ctx, R.color.accent_link))
-                    setPadding(0, dp(ctx, 8), 0, dp(ctx, 2))
+                val bulkRdActionRow = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    minimumHeight = dp(ctx, 44)
+                    background = GradientDrawable().apply {
+                        cornerRadius = dp(ctx, 10).toFloat()
+                        setColor(ContextCompat.getColor(ctx, R.color.bg_surface_secondary))
+                        setStroke(dp(ctx, 1), ContextCompat.getColor(ctx, R.color.border_default))
+                    }
+                    setPadding(dp(ctx, 12), dp(ctx, 8), dp(ctx, 10), dp(ctx, 8))
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                        topMargin = dp(ctx, 8)
+                    }
                     visibility = if (!isEdit && selectedPlan.savingsType == SavingsType.RD) View.VISIBLE else View.GONE
                     setOnClickListener {
                         sheet.dismiss()
                         showBulkRdDepositSheet(ctx, scope, repo, sym, selectedPlan, defaultYear, onSaved)
                     }
+                }.also { row ->
+                    row.addView(ImageView(ctx).apply {
+                        setImageResource(R.drawable.ic_calendar)
+                        imageTintList = ContextCompat.getColorStateList(ctx, R.color.accent_link)
+                        layoutParams = LinearLayout.LayoutParams(dp(ctx, 18), dp(ctx, 18)).apply { marginEnd = dp(ctx, 10) }
+                    })
+                    row.addView(TextView(ctx).apply {
+                        text = "Select Multiple Months"
+                        textSize = 13.5f
+                        setTypeface(null, Typeface.BOLD)
+                        setTextColor(ContextCompat.getColor(ctx, R.color.accent_link))
+                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    })
+                    row.addView(ImageView(ctx).apply {
+                        setImageResource(R.drawable.ic_chevron_right)
+                        imageTintList = ContextCompat.getColorStateList(ctx, R.color.text_muted)
+                        layoutParams = LinearLayout.LayoutParams(dp(ctx, 18), dp(ctx, 18))
+                    })
                 }
                 planDropdown = addIconDropdownField(
                     ctx, content, "Savings Plan",
@@ -713,7 +744,7 @@ object FinanceSheets {
                             setOnClickListener {
                                 selectedPlan = p
                                 planDropdown.update(FinanceIconMapper.iconForSavingsType(p.savingsType), distinguishablePlanLabel(p))
-                                tvBulkRdLink.visibility = if (!isEdit && p.savingsType == SavingsType.RD) View.VISIBLE else View.GONE
+                                bulkRdActionRow.visibility = if (!isEdit && p.savingsType == SavingsType.RD) View.VISIBLE else View.GONE
                                 if (!isEdit) {
                                     val sug = suggestedAmountFor(p)
                                     curAmt.editText.setText(if (sug > 0L) (if (sug % 100L == 0L) (sug / 100L).toString() else String.format(java.util.Locale.US, "%.2f", sug / 100.0)) else "")
@@ -763,7 +794,7 @@ object FinanceSheets {
                     })
                     ps.show()
                 }
-                content.addView(tvBulkRdLink)
+                content.addView(bulkRdActionRow)
 
                 // 2. Prominent Amount (₹)
                 curAmt = UiHelpers.addCurrencyInput(ctx, content, "Amount *", sym, suggestedAmountFor(selectedPlan), "0")
@@ -859,11 +890,11 @@ object FinanceSheets {
                     }.show()
                 }
 
-                // 4. Independent Material Checkboxes (Section 11, 12, 16)
+                // 4. Independent Material Checkboxes
                 cbCompleted = addAlignedCheckboxRow(
                     ctx, content,
                     label = "Deposit completed",
-                    subtitle = "Uncheck to keep as a pending deposit",
+                    subtitle = "Uncheck to save as pending",
                     initialChecked = existingTx?.isCompleted ?: true
                 ) { updateLivePreview() }
 
@@ -906,25 +937,27 @@ object FinanceSheets {
                 tvPrevSav = vSav; tvPrevDedLbl = lDed; tvPrevDedVal = vDed; tvPrevAfter = vAfter
                 content.addView(previewBox)
 
-                curAmt.editText.addTextChangedListener(object : TextWatcher {
-                    override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
-                    override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
-                    override fun afterTextChanged(s: Editable?) = updateLivePreview()
-                })
-                loadSurplusForSelectedDate()
-
                 // 6. Optional details under Additional Details
                 val extra = UiHelpers.addExpandableSection(ctx, content, "Additional details", existingTx != null && existingTx.notes.isNotBlank())
                 val methodIdx = existingTx?.let { PaymentMethod.ALL.indexOf(it.paymentMethod).coerceAtLeast(0) } ?: 1
                 val selMethod = UiHelpers.addStyledSelector(ctx, extra, "Payment Method", PaymentMethod.ALL.map { PaymentMethod.displayLabel(it) }, methodIdx)
                 val etNotes = UiHelpers.addLabeledInput(ctx, extra, "Notes (optional)", existingTx?.notes.orEmpty(), imeAction = android.view.inputmethod.EditorInfo.IME_ACTION_DONE)
 
-                UiHelpers.addPrimarySheetButton(ctx, content, if (isEdit) "Save Changes" else "Save Deposit") {
+                var isSaving = false
+                lateinit var btnSave: MaterialButton
+                fun syncSaveState() {
+                    UiHelpers.setPrimaryButtonEnabled(btnSave, !isSaving && curAmt.paiseOrZero() > 0L)
+                }
+
+                btnSave = UiHelpers.addPrimarySheetButton(ctx, content, if (isEdit) "Save Changes" else "Save Deposit") {
+                    if (isSaving) return@addPrimarySheetButton
                     val amt = when (val res = curAmt.parseStrictPaise()) {
                         is BillingEngine.CurrencyParseResult.Valid -> res.paise
                         else -> { curAmt.setError("Enter valid amount"); curAmt.editText.requestFocus(); return@addPrimarySheetButton }
                     }
                     if (amt <= 0L) { curAmt.setError("Must be greater than zero"); curAmt.editText.requestFocus(); return@addPrimarySheetButton }
+                    isSaving = true
+                    syncSaveState()
                     val completed = cbCompleted.checkBox.isChecked
                     val deduct = cbDeduct.checkBox.isChecked
                     scope.launch {
@@ -941,6 +974,16 @@ object FinanceSheets {
                         withContext(Dispatchers.Main) { sheet.dismiss(); onSaved() }
                     }
                 }
+                curAmt.editText.addTextChangedListener(object : TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+                    override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+                    override fun afterTextChanged(s: Editable?) {
+                        updateLivePreview()
+                        syncSaveState()
+                    }
+                })
+                loadSurplusForSelectedDate()
+                syncSaveState()
                 sheet.show()
             }
         }
@@ -998,10 +1041,12 @@ object FinanceSheets {
     }
 
     /**
-     * Quick Bulk RD Contribution Entry Sheet (Section 2):
-     * Allows selecting multiple previous/incomplete months in a compact 12-month grid
-     * and recording separate contribution records cleanly without duplicates.
-     * Defaults "Deduct from monthly balance" to OFF to protect historical monthly balances.
+     * Record Contributions — Polished Multi-Month RD Entry Sheet:
+     * - Compact plan header with right-aligned year selector (standard downward chevron).
+     * - Equal-sized 4x3 month grid with 4 distinct accessible states (Available, Selected, Completed, Partial).
+     * - Clean status legend & completed count (no repetitive "Paid" text per tile).
+     * - Structured bottom financial summary & disabled-aware Save Deposits guard.
+     * - Defaults "Deduct from monthly balance" to OFF to protect historical monthly balances.
      */
     fun showBulkRdDepositSheet(
         ctx: Context,
@@ -1012,25 +1057,43 @@ object FinanceSheets {
         initialYear: Int,
         onSaved: () -> Unit
     ) {
-        val (sheet, content, _) = UiHelpers.createExpandedBottomSheet(ctx, "Select Multiple Months")
+        val (sheet, content, _) = UiHelpers.createExpandedBottomSheet(ctx, "Record Contributions")
 
         var selectedYear = initialYear
         val selectedMonths = linkedSetOf<Int>()
         var slotsCache: List<com.codemastersk.workledger.domain.RdMonthSlotStatus> = emptyList()
+        var isSaving = false
 
-        // Top row: Plan name + standardised Year dropdown chip
-        val topRow = LinearLayout(ctx).apply {
+        // 1. Compact Header: Plan name + configured monthly amount (left) | Year selector chip (right)
+        val headerRow = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 0, 0, dp(ctx, 6))
+            setPadding(0, 0, 0, dp(ctx, 8))
         }
-        topRow.addView(TextView(ctx).apply {
+        val planCol = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(ctx, 10)
+            }
+        }
+        planCol.addView(TextView(ctx).apply {
             text = plan.name
-            textSize = 14.5f
+            textSize = 15f
             setTypeface(null, Typeface.BOLD)
             setTextColor(ContextCompat.getColor(ctx, R.color.text_primary))
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
+        planCol.addView(TextView(ctx).apply {
+            text = if (plan.monthlyTargetPaise > 0L) {
+                "${BillingEngine.formatCurrency(plan.monthlyTargetPaise, sym)} / month"
+            } else {
+                "Recurring Deposit"
+            }
+            textSize = 12.5f
+            fontFeatureSettings = "tnum"
+            setTextColor(ContextCompat.getColor(ctx, R.color.text_secondary))
+            setPadding(0, dp(ctx, 2), 0, 0)
+        })
+        headerRow.addView(planCol)
 
         lateinit var tvYearChip: TextView
         lateinit var reloadGrid: () -> Unit
@@ -1046,41 +1109,89 @@ object FinanceSheets {
             }
         }
         tvYearChip = yTv
-        topRow.addView(yearChipBox)
-        content.addView(topRow)
+        headerRow.addView(yearChipBox)
+        content.addView(headerRow)
 
-        // Editable monthly contribution amount (pre-filled with configured monthly target)
+        // 2. Editable monthly contribution amount (pre-filled with configured target)
         val curMonthly = UiHelpers.addCurrencyInput(
             ctx, content, "Monthly Contribution *", sym,
             plan.monthlyTargetPaise.takeIf { it > 0L } ?: 300000L, "3000"
         )
 
-        // 12-Month selection grid container
-        content.addView(TextView(ctx).apply {
-            text = "Tap months to include (completed months are locked)"
-            textSize = 12f
-            setTextColor(ContextCompat.getColor(ctx, R.color.text_muted))
-            setPadding(0, dp(ctx, 10), 0, dp(ctx, 6))
+        // 3. Month Grid Section Heading + Completed count
+        val gridHeader = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(ctx, 12), 0, dp(ctx, 6))
+        }
+        gridHeader.addView(TextView(ctx).apply {
+            text = "Select months"
+            textSize = 13f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(ctx, R.color.text_primary))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
+        val tvCompletedCount = TextView(ctx).apply {
+            text = "0 of 12 completed"
+            textSize = 12f
+            fontFeatureSettings = "tnum"
+            setTextColor(ContextCompat.getColor(ctx, R.color.text_muted))
+        }
+        gridHeader.addView(tvCompletedCount)
+        content.addView(gridHeader)
+
         val gridWrap = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         content.addView(gridWrap)
 
-        // Live selection summary strip
-        val tvSummary = TextView(ctx).apply {
-            textSize = 13.5f
-            setTypeface(null, Typeface.BOLD)
-            fontFeatureSettings = "tnum"
-            setTextColor(ContextCompat.getColor(ctx, R.color.accent_link))
-            setPadding(0, dp(ctx, 10), 0, dp(ctx, 4))
+        // 4. Compact Status Legend below the grid
+        val legendRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(ctx, 2), dp(ctx, 8), dp(ctx, 2), dp(ctx, 6))
         }
-        content.addView(tvSummary)
+        fun addLegendBadge(fillColorRes: Int, strokeColorRes: Int?, label: String, hasCheck: Boolean = false, checkColorRes: Int = R.color.tile_completed_fg) {
+            val item = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    marginEnd = dp(ctx, 12)
+                }
+            }
+            if (hasCheck) {
+                item.addView(ImageView(ctx).apply {
+                    setImageResource(R.drawable.ic_check)
+                    imageTintList = ContextCompat.getColorStateList(ctx, checkColorRes)
+                    layoutParams = LinearLayout.LayoutParams(dp(ctx, 12), dp(ctx, 12)).apply { marginEnd = dp(ctx, 4) }
+                })
+            } else {
+                item.addView(View(ctx).apply {
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(ContextCompat.getColor(ctx, fillColorRes))
+                        if (strokeColorRes != null) setStroke(dp(ctx, 1), ContextCompat.getColor(ctx, strokeColorRes))
+                    }
+                    layoutParams = LinearLayout.LayoutParams(dp(ctx, 8), dp(ctx, 8)).apply { marginEnd = dp(ctx, 5) }
+                })
+            }
+            item.addView(TextView(ctx).apply {
+                text = label
+                textSize = 11f
+                setTextColor(ContextCompat.getColor(ctx, R.color.text_muted))
+            })
+            legendRow.addView(item)
+        }
+        addLegendBadge(R.color.bg_surface_secondary, R.color.border_default, "Available")
+        addLegendBadge(R.color.accent_primary, null, "Selected")
+        addLegendBadge(R.color.tile_completed_fg, null, "Completed", hasCheck = true, checkColorRes = R.color.tile_completed_fg)
+        addLegendBadge(R.color.tile_partial_border, null, "Partial")
+        content.addView(legendRow)
 
-        // Independent checkboxes (Deduct defaults to FALSE for retrospective multi-month entry!)
+        // 5. Concise Independent Checkboxes (Deduct defaults to FALSE for retrospective multi-month entry)
         lateinit var cbDeduct: CheckboxRowHandle
         val cbCompleted = addAlignedCheckboxRow(
             ctx, content,
             label = "Deposit completed",
-            subtitle = "Uncheck to save selected months as pending",
+            subtitle = "Uncheck to save as pending",
             initialChecked = true
         ) { checked ->
             cbDeduct.setEnabledState(checked)
@@ -1088,60 +1199,142 @@ object FinanceSheets {
         cbDeduct = addAlignedCheckboxRow(
             ctx, content,
             label = "Deduct from monthly balance",
-            subtitle = "Off by default for past months; when enabled, deducts each deposit from its own month",
+            subtitle = "Off by default for past months",
             initialChecked = false
         ) {}
 
-        // Optional actual payment date (never fabricated when left blank)
+        // 6. Optional details under Additional Details
         val extra = UiHelpers.addExpandableSection(ctx, content, "Additional details")
-        val optDateField = UiHelpers.addDatePickerField(ctx, extra, "Actual Payment Date (optional — leave blank if unknown)", null, allowFuture = false, optional = true)
+        val optDateField = UiHelpers.addDatePickerField(ctx, extra, "Actual Payment Date (optional)", null, allowFuture = false, optional = true)
         val etNotes = UiHelpers.addLabeledInput(ctx, extra, "Notes (optional)", "", imeAction = android.view.inputmethod.EditorInfo.IME_ACTION_DONE)
 
-        fun updateSummaryText() {
+        // 7. Structured Financial Summary Block above Save Button
+        val summaryCard = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = GradientDrawable().apply {
+                cornerRadius = dp(ctx, 10).toFloat()
+                setColor(ContextCompat.getColor(ctx, R.color.bg_surface_secondary))
+                setStroke(dp(ctx, 1), ContextCompat.getColor(ctx, R.color.border_default))
+            }
+            setPadding(dp(ctx, 14), dp(ctx, 12), dp(ctx, 14), dp(ctx, 12))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(ctx, 14)
+            }
+        }
+        val leftSummary = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        leftSummary.addView(TextView(ctx).apply {
+            text = "Selected months"
+            textSize = 11.5f
+            setTextColor(ContextCompat.getColor(ctx, R.color.text_muted))
+        })
+        val tvSelectedCount = TextView(ctx).apply {
+            text = "None selected"
+            textSize = 14f
+            setTypeface(null, Typeface.BOLD)
+            fontFeatureSettings = "tnum"
+            setTextColor(ContextCompat.getColor(ctx, R.color.text_secondary))
+            setPadding(0, dp(ctx, 2), 0, 0)
+        }
+        leftSummary.addView(tvSelectedCount)
+
+        val rightSummary = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.END
+        }
+        rightSummary.addView(TextView(ctx).apply {
+            text = "Total contribution"
+            textSize = 11.5f
+            setTextColor(ContextCompat.getColor(ctx, R.color.text_muted))
+        })
+        val tvTotalAmount = TextView(ctx).apply {
+            text = BillingEngine.formatCurrency(0L, sym)
+            textSize = 19f
+            setTypeface(null, Typeface.BOLD)
+            fontFeatureSettings = "tnum"
+            setTextColor(ContextCompat.getColor(ctx, R.color.text_muted))
+            setPadding(0, dp(ctx, 1), 0, 0)
+        }
+        rightSummary.addView(tvTotalAmount)
+        summaryCard.addView(leftSummary)
+        summaryCard.addView(rightSummary)
+        content.addView(summaryCard)
+
+        lateinit var btnSave: MaterialButton
+
+        fun updateSummaryAndButton() {
             val baseAmt = curMonthly.paiseOrZero()
             val slotsByM = slotsCache.associateBy { it.month }
+            val completedCount = slotsCache.count { it.isCompleted }
+            tvCompletedCount.text = "$completedCount of 12 completed"
+
             val totalPaise = selectedMonths.sumOf { m ->
                 val s = slotsByM[m]
                 if (s != null && s.isPartial) s.remainingPaise else baseAmt
             }
-            tvSummary.text = if (selectedMonths.isEmpty()) {
-                "0 months selected · Total ${BillingEngine.formatCurrency(0L, sym)}"
-            } else {
-                val word = if (selectedMonths.size == 1) "month" else "months"
-                "${selectedMonths.size} $word selected · Total ${BillingEngine.formatCurrency(totalPaise, sym)}"
+            val hasSelection = selectedMonths.isNotEmpty()
+            tvSelectedCount.text = when (selectedMonths.size) {
+                0 -> "None selected"
+                1 -> "1 month"
+                else -> "${selectedMonths.size} months"
             }
+            tvSelectedCount.setTextColor(
+                ContextCompat.getColor(ctx, if (hasSelection) R.color.text_primary else R.color.text_muted)
+            )
+            tvTotalAmount.text = BillingEngine.formatCurrency(totalPaise, sym)
+            tvTotalAmount.setTextColor(
+                ContextCompat.getColor(ctx, if (hasSelection && totalPaise > 0L) R.color.accent_link else R.color.text_muted)
+            )
+            UiHelpers.setPrimaryButtonEnabled(btnSave, !isSaving && hasSelection && baseAmt > 0L && totalPaise > 0L)
         }
 
         fun renderMonthGrid() {
             gridWrap.removeAllViews()
             val slotsByM = slotsCache.associateBy { it.month }
+            val tileHeight = dp(ctx, 54)
+            val tileMargin = dp(ctx, 4)
+
             for (r in 0 until 3) {
-                val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+                val row = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                }
                 for (c in 0 until 4) {
                     val m = r * 4 + c + 1
                     val slot = slotsByM[m]
                     val isDone = slot?.isCompleted == true
-                    val isPartial = slot?.isPartial == true
+                    val isPartial = !isDone && slot?.isPartial == true
                     val isSelected = selectedMonths.contains(m)
 
                     val cell = LinearLayout(ctx).apply {
                         orientation = LinearLayout.VERTICAL
                         gravity = Gravity.CENTER
-                        minimumHeight = dp(ctx, 54)
-                        setPadding(dp(ctx, 4), dp(ctx, 6), dp(ctx, 4), dp(ctx, 6))
-                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                            setMargins(dp(ctx, 3), dp(ctx, 3), dp(ctx, 3), dp(ctx, 3))
+                        setPadding(dp(ctx, 4), dp(ctx, 4), dp(ctx, 4), dp(ctx, 4))
+                        layoutParams = LinearLayout.LayoutParams(0, tileHeight, 1f).apply {
+                            setMargins(
+                                if (c == 0) 0 else tileMargin,
+                                if (r == 0) 0 else tileMargin,
+                                if (c == 3) 0 else tileMargin,
+                                tileMargin
+                            )
                         }
                         background = GradientDrawable().apply {
-                            cornerRadius = dp(ctx, 8).toFloat()
+                            cornerRadius = dp(ctx, 10).toFloat()
                             when {
                                 isDone -> {
-                                    setColor(ContextCompat.getColor(ctx, R.color.accent_success_bg))
-                                    setStroke(dp(ctx, 1), ContextCompat.getColor(ctx, R.color.accent_success))
+                                    setColor(ContextCompat.getColor(ctx, R.color.tile_completed_bg))
+                                    setStroke(dp(ctx, 1), ContextCompat.getColor(ctx, R.color.tile_completed_border))
                                 }
                                 isSelected -> {
-                                    setColor(0x282563EB)
-                                    setStroke(dp(ctx, 1) * 2, ContextCompat.getColor(ctx, R.color.accent_primary))
+                                    setColor(ContextCompat.getColor(ctx, R.color.tile_selected_bg))
+                                    setStroke(dp(ctx, 2), ContextCompat.getColor(ctx, R.color.accent_primary))
+                                }
+                                isPartial -> {
+                                    setColor(ContextCompat.getColor(ctx, R.color.tile_partial_bg))
+                                    setStroke(dp(ctx, 1), ContextCompat.getColor(ctx, R.color.tile_partial_border))
                                 }
                                 else -> {
                                     setColor(ContextCompat.getColor(ctx, R.color.bg_surface_secondary))
@@ -1149,28 +1342,31 @@ object FinanceSheets {
                                 }
                             }
                         }
-                        alpha = if (isDone) 0.72f else 1f
                         isClickable = !isDone
                         if (!isDone) {
                             setOnClickListener {
                                 if (!selectedMonths.add(m)) selectedMonths.remove(m)
                                 renderMonthGrid()
-                                updateSummaryText()
+                                updateSummaryAndButton()
                             }
                         }
                     }
 
-                    val topLine = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+                    val topLine = LinearLayout(ctx).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER
+                    }
                     topLine.addView(TextView(ctx).apply {
                         text = BillingEngine.monthShort(m)
-                        textSize = 13f
-                        setTypeface(null, if (isSelected || isDone) Typeface.BOLD else Typeface.NORMAL)
+                        textSize = 13.5f
+                        setTypeface(null, if (isSelected || isDone || isPartial) Typeface.BOLD else Typeface.NORMAL)
                         setTextColor(
                             ContextCompat.getColor(
                                 ctx,
                                 when {
-                                    isDone -> R.color.accent_success
-                                    isSelected -> R.color.accent_link
+                                    isDone -> R.color.tile_completed_fg
+                                    isSelected -> R.color.tile_selected_fg
+                                    isPartial -> R.color.tile_partial_fg
                                     else -> R.color.text_primary
                                 }
                             )
@@ -1179,32 +1375,25 @@ object FinanceSheets {
                     if (isDone || isSelected) {
                         topLine.addView(ImageView(ctx).apply {
                             setImageResource(R.drawable.ic_check)
-                            imageTintList = ContextCompat.getColorStateList(ctx, if (isDone) R.color.accent_success else R.color.accent_link)
-                            layoutParams = LinearLayout.LayoutParams(dp(ctx, 13), dp(ctx, 13)).apply { marginStart = dp(ctx, 3) }
+                            imageTintList = ContextCompat.getColorStateList(
+                                ctx,
+                                if (isDone) R.color.tile_completed_fg else R.color.tile_selected_fg
+                            )
+                            layoutParams = LinearLayout.LayoutParams(dp(ctx, 14), dp(ctx, 14)).apply {
+                                marginStart = dp(ctx, 3)
+                            }
                         })
                     }
                     cell.addView(topLine)
 
-                    val statusSub = when {
-                        isDone -> "Paid"
-                        isPartial -> "${BillingEngine.formatCurrency(slot!!.remainingPaise, sym)} left"
-                        isSelected -> "Selected"
-                        else -> ""
-                    }
-                    if (statusSub.isNotEmpty()) {
+                    if (isPartial && !isSelected) {
                         cell.addView(TextView(ctx).apply {
-                            text = statusSub
-                            textSize = 10f
-                            setTextColor(
-                                ContextCompat.getColor(
-                                    ctx,
-                                    when {
-                                        isDone -> R.color.accent_success
-                                        isPartial -> R.color.accent_warning
-                                        else -> R.color.accent_link
-                                    }
-                                )
-                            )
+                            text = "${BillingEngine.formatCurrency(slot!!.remainingPaise, sym)} left"
+                            textSize = 9.5f
+                            maxLines = 1
+                            fontFeatureSettings = "tnum"
+                            setTextColor(ContextCompat.getColor(ctx, R.color.tile_partial_fg))
+                            setPadding(0, dp(ctx, 1), 0, 0)
                         })
                     }
                     row.addView(cell)
@@ -1213,36 +1402,17 @@ object FinanceSheets {
             }
         }
 
-        reloadGrid = {
-            scope.launch {
-                val txs = repo.getTransactionsForSavingsPlan(plan.id)
-                val targetAmt = curMonthly.paiseOrZero().takeIf { it > 0L } ?: plan.monthlyTargetPaise
-                slotsCache = FinanceEngine.evaluateRdYearMonthSlots(plan, txs, selectedYear, targetAmt)
-                // Remove any already-completed months if target changed
-                selectedMonths.removeAll { m -> slotsCache.find { it.month == m }?.isCompleted == true }
-                withContext(Dispatchers.Main) {
-                    renderMonthGrid()
-                    updateSummaryText()
-                }
-            }
-        }
-
-        curMonthly.editText.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
-            override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
-            override fun afterTextChanged(s: Editable?) = reloadGrid()
-        })
-
-        UiHelpers.addPrimarySheetButton(ctx, content, "Save Deposits") {
+        btnSave = UiHelpers.addPrimarySheetButton(ctx, content, "Save Deposits") {
+            if (isSaving) return@addPrimarySheetButton
             val amt = when (val res = curMonthly.parseStrictPaise()) {
                 is BillingEngine.CurrencyParseResult.Valid -> res.paise
                 else -> { curMonthly.setError("Enter monthly amount"); curMonthly.editText.requestFocus(); return@addPrimarySheetButton }
             }
             if (amt <= 0L) { curMonthly.setError("Must be greater than zero"); return@addPrimarySheetButton }
-            if (selectedMonths.isEmpty()) {
-                Toast.makeText(ctx, "Select at least one month", Toast.LENGTH_SHORT).show()
-                return@addPrimarySheetButton
-            }
+            if (selectedMonths.isEmpty()) return@addPrimarySheetButton
+
+            isSaving = true
+            updateSummaryAndButton()
             val completed = cbCompleted.checkBox.isChecked
             val deduct = completed && cbDeduct.checkBox.isChecked
             val knownDate = optDateField.dateMillis
@@ -1260,11 +1430,31 @@ object FinanceSheets {
                 )
                 withContext(Dispatchers.Main) {
                     sheet.dismiss()
-                    Toast.makeText(ctx, "Recorded $count deposit(s) for ${plan.name}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(ctx, "Recorded $count contribution(s) for ${plan.name}", Toast.LENGTH_SHORT).show()
                     onSaved()
                 }
             }
         }
+        UiHelpers.setPrimaryButtonEnabled(btnSave, false)
+
+        reloadGrid = {
+            scope.launch {
+                val txs = repo.getTransactionsForSavingsPlan(plan.id)
+                val targetAmt = curMonthly.paiseOrZero().takeIf { it > 0L } ?: plan.monthlyTargetPaise
+                slotsCache = FinanceEngine.evaluateRdYearMonthSlots(plan, txs, selectedYear, targetAmt)
+                selectedMonths.removeAll { m -> slotsCache.find { it.month == m }?.isCompleted == true }
+                withContext(Dispatchers.Main) {
+                    renderMonthGrid()
+                    updateSummaryAndButton()
+                }
+            }
+        }
+
+        curMonthly.editText.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+            override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: Editable?) = reloadGrid()
+        })
 
         reloadGrid()
         sheet.show()
@@ -1440,33 +1630,52 @@ object FinanceSheets {
         val etName = UiHelpers.addLabeledInput(ctx, content, "Plan Name *", existing?.name ?: "Monthly RD", hint = "e.g. Monthly RD, SBI FD")
 
         val rdFieldsWrap = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        val rdStartMonthWrap = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         val fdFieldsWrap = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
 
-        val curMonthlyTarget = UiHelpers.addCurrencyInput(ctx, rdFieldsWrap, "Monthly Target", sym, existing?.monthlyTargetPaise ?: 300000L, "3000")
+        val curMonthlyTarget = UiHelpers.addCurrencyInput(ctx, rdFieldsWrap, "Monthly Contribution", sym, existing?.monthlyTargetPaise ?: 300000L, "3000")
         lateinit var startMonthDrop: IconDropdownField
-        startMonthDrop = addIconDropdownField(ctx, rdFieldsWrap, "Starting Month", BillingEngine.periodLabel(startMonth, startYear), R.drawable.ic_calendar) {
+        startMonthDrop = addIconDropdownField(ctx, rdStartMonthWrap, "Starting Month", BillingEngine.periodLabel(startMonth, startYear), R.drawable.ic_calendar) {
             UiHelpers.showMonthYearPickerSheet(ctx, startMonth, startYear, "Starting Month") { m, y ->
                 startMonth = m; startYear = y
                 startMonthDrop.update(R.drawable.ic_calendar, BillingEngine.periodLabel(m, y))
             }
         }
+        rdFieldsWrap.addView(rdStartMonthWrap)
 
         val curFdPrincipal = UiHelpers.addCurrencyInput(ctx, fdFieldsWrap, "Principal Amount *", sym, existing?.principalAmountPaise ?: 0L, "10000")
         val fdDateField = UiHelpers.addDatePickerField(ctx, fdFieldsWrap, "Deposit Date", existing?.startDateMillis ?: System.currentTimeMillis(), allowFuture = false, optional = false)
-        val cbFdDeduct: CheckboxRowHandle? = if (existing == null) {
+        var cbFdDeduct: CheckboxRowHandle? = null
+        val cbFdRecordInitial: CheckboxRowHandle? = if (existing == null) {
+            addAlignedCheckboxRow(
+                ctx, fdFieldsWrap,
+                "Record initial deposit now",
+                "Adds principal to confirmed savings",
+                initialChecked = true
+            ) { checked ->
+                cbFdDeduct?.setEnabledState(checked)
+            }
+        } else null
+        cbFdDeduct = if (existing == null) {
             addAlignedCheckboxRow(
                 ctx, fdFieldsWrap,
                 "Deduct from monthly balance",
-                "Uncheck if funded from existing outside savings",
+                "Uncheck if funded from existing savings",
                 initialChecked = false
             ) {}
         } else null
 
+        fun applyTypeFieldVisibility(t: String) {
+            val isFd = t == SavingsType.FD
+            val isRd = t == SavingsType.RD
+            rdFieldsWrap.visibility = if (isFd) View.GONE else View.VISIBLE
+            rdStartMonthWrap.visibility = if (isRd) View.VISIBLE else View.GONE
+            fdFieldsWrap.visibility = if (isFd) View.VISIBLE else View.GONE
+        }
+
         val selType = UiHelpers.addStyledSelector(ctx, content, "Type", baseTypes.map { SavingsType.displayLabel(it) }, initTypeIdx) { pos ->
             val t = baseTypes[pos]
-            val isFd = t == SavingsType.FD
-            rdFieldsWrap.visibility = if (isFd) View.GONE else View.VISIBLE
-            fdFieldsWrap.visibility = if (isFd) View.VISIBLE else View.GONE
+            applyTypeFieldVisibility(t)
             if (existing == null) {
                 val cur = etName.text.toString().trim()
                 if (cur.isEmpty() || cur in listOf("Monthly RD", "Fixed Deposit", "General Savings")) {
@@ -1482,9 +1691,7 @@ object FinanceSheets {
         }
         content.addView(rdFieldsWrap)
         content.addView(fdFieldsWrap)
-        val initIsFd = baseTypes[initTypeIdx] == SavingsType.FD
-        rdFieldsWrap.visibility = if (initIsFd) View.GONE else View.VISIBLE
-        fdFieldsWrap.visibility = if (initIsFd) View.VISIBLE else View.GONE
+        applyTypeFieldVisibility(baseTypes[initTypeIdx])
 
         val extra = UiHelpers.addExpandableSection(ctx, content, "Additional details")
         val etBank = UiHelpers.addLabeledInput(ctx, extra, "Bank / Institution (optional)", existing?.institution.orEmpty(), hint = "e.g. Post Office, SBI")
@@ -1492,7 +1699,10 @@ object FinanceSheets {
         val maturityDate = UiHelpers.addDatePickerField(ctx, extra, "Maturity Date (optional)", existing?.maturityDateMillis, allowFuture = true, optional = true)
         val etNotes = UiHelpers.addLabeledInput(ctx, extra, "Notes (optional)", existing?.notes.orEmpty(), imeAction = android.view.inputmethod.EditorInfo.IME_ACTION_DONE)
 
-        UiHelpers.addPrimarySheetButton(ctx, content, if (existing == null) "Save Plan" else "Save Changes") {
+        var isSaving = false
+        lateinit var btnSave: MaterialButton
+        btnSave = UiHelpers.addPrimarySheetButton(ctx, content, if (existing == null) "Save Plan" else "Save Changes") {
+            if (isSaving) return@addPrimarySheetButton
             val name = etName.text.toString().trim()
             if (name.isEmpty()) { etName.error = "Required"; etName.requestFocus(); return@addPrimarySheetButton }
             val sType = baseTypes[selType.selectedIndex]
@@ -1500,12 +1710,16 @@ object FinanceSheets {
             val monthlyTarget = if (isFd) 0L else curMonthlyTarget.paiseOrZero()
             val fdPrincipal = if (isFd) curFdPrincipal.paiseOrZero() else 0L
             if (isFd && fdPrincipal <= 0L) { curFdPrincipal.setError("Enter principal amount"); curFdPrincipal.editText.requestFocus(); return@addPrimarySheetButton }
-            if (sType == SavingsType.RD && monthlyTarget <= 0L) { curMonthlyTarget.setError("Enter monthly target"); curMonthlyTarget.editText.requestFocus(); return@addPrimarySheetButton }
+            if (sType == SavingsType.RD && monthlyTarget <= 0L) { curMonthlyTarget.setError("Enter monthly contribution"); curMonthlyTarget.editText.requestFocus(); return@addPrimarySheetButton }
 
+            isSaving = true
+            UiHelpers.setPrimaryButtonEnabled(btnSave, false)
             scope.launch {
                 val dup = repo.findDuplicateActiveSavingsPlan(name, sType, excludeId = existing?.id ?: 0L)
                 if (dup != null) {
                     withContext(Dispatchers.Main) {
+                        isSaving = false
+                        UiHelpers.setPrimaryButtonEnabled(btnSave, true)
                         etName.error = "\"$name\" already exists — add deposits to it or use a distinct name"
                         etName.requestFocus()
                     }
@@ -1524,11 +1738,12 @@ object FinanceSheets {
                     maturityDateMillis = maturityDate.dateMillis, institution = etBank.text.toString().trim(),
                     notes = etNotes.text.toString().trim()
                 )
+                val shouldRecordInitialFd = (existing == null && isFd && cbFdRecordInitial?.checkBox?.isChecked == true)
                 repo.saveSavingsPlan(
                     plan,
-                    recordInitialFdDeposit = (existing == null && isFd),
+                    recordInitialFdDeposit = shouldRecordInitialFd,
                     initialFdCompleted = true,
-                    initialFdDeductFromMonth = cbFdDeduct?.checkBox?.isChecked == true
+                    initialFdDeductFromMonth = shouldRecordInitialFd && cbFdDeduct?.checkBox?.isChecked == true
                 )
                 withContext(Dispatchers.Main) { sheet.dismiss(); onSaved() }
             }

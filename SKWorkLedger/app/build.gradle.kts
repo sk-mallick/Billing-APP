@@ -12,8 +12,8 @@ android {
         applicationId = "com.codemastersk.workledger"
         minSdk = 24
         targetSdk = 35
-        versionCode = 13
-        versionName = "5.3.0"
+        versionCode = 14
+        versionName = "5.4.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
