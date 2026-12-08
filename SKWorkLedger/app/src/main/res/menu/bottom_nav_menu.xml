@@ -4,4 +4,5 @@
     <item android:id="@+id/nav_clients" android:icon="@drawable/ic_clients" android:title="@string/nav_clients" />
     <item android:id="@+id/nav_bills" android:icon="@drawable/ic_bills" android:title="@string/nav_bills" />
     <item android:id="@+id/nav_payments" android:icon="@drawable/ic_payments" android:title="@string/nav_payments" />
+    <item android:id="@+id/nav_finance" android:icon="@drawable/ic_finance" android:title="@string/nav_finance" />
 </menu>

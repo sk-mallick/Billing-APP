@@ -14,6 +14,7 @@ import com.codemastersk.workledger.WorkLedgerApp
 import com.codemastersk.workledger.ui.billing.BillsFragment
 import com.codemastersk.workledger.ui.clients.ClientsFragment
 import com.codemastersk.workledger.ui.dashboard.DashboardFragment
+import com.codemastersk.workledger.ui.finance.FinanceFragment
 import com.codemastersk.workledger.ui.payments.PaymentsFragment
 import com.codemastersk.workledger.util.SecurityUtils
 import com.google.android.material.bottomnavigation.BottomNavigationView
@@ -47,6 +48,7 @@ class MainActivity : AppCompatActivity() {
                 R.id.nav_clients -> { switchTo(TAG_CLIENTS); true }
                 R.id.nav_bills -> { switchTo(TAG_BILLS); true }
                 R.id.nav_payments -> { switchTo(TAG_PAYMENTS); true }
+                R.id.nav_finance -> { switchTo(TAG_FINANCE); true }
                 else -> false
             }
         }
@@ -57,6 +59,7 @@ class MainActivity : AppCompatActivity() {
                 R.id.nav_clients -> { switchTo(TAG_CLIENTS); true }
                 R.id.nav_bills -> { switchTo(TAG_BILLS); true }
                 R.id.nav_payments -> { switchTo(TAG_PAYMENTS); true }
+                R.id.nav_finance -> { switchTo(TAG_FINANCE); true }
                 else -> false
             }
         }
@@ -110,12 +113,18 @@ class MainActivity : AppCompatActivity() {
         dialog.show()
     }
 
+    fun openPaymentsTab() {
+        findViewById<BottomNavigationView?>(R.id.bottomNav)?.selectedItemId = R.id.nav_payments
+        findViewById<NavigationRailView?>(R.id.navRail)?.selectedItemId = R.id.nav_payments
+    }
+
     fun switchTo(tag: String) {
         currentTag = tag
         val fragment: Fragment = when (tag) {
             TAG_CLIENTS -> ClientsFragment()
             TAG_BILLS -> BillsFragment()
             TAG_PAYMENTS -> PaymentsFragment()
+            TAG_FINANCE -> FinanceFragment()
             else -> DashboardFragment()
         }
         supportFragmentManager.beginTransaction()
@@ -134,5 +143,6 @@ class MainActivity : AppCompatActivity() {
         const val TAG_CLIENTS = "clients"
         const val TAG_BILLS = "bills"
         const val TAG_PAYMENTS = "payments"
+        const val TAG_FINANCE = "finance"
     }
 }

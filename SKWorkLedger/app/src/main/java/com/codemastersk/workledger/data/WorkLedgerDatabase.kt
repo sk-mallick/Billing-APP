@@ -26,9 +26,14 @@ import com.codemastersk.workledger.data.entity.*
         PortalInstallationRecordEntity::class,
         MonthlyPackageEntity::class,
         MonthlyPackageProgressEntity::class,
-        DocumentPreferenceEntity::class
+        DocumentPreferenceEntity::class,
+        FinanceCategoryEntity::class,
+        SavingsPlanEntity::class,
+        RecurringExpenseTemplateEntity::class,
+        FinanceTransactionEntity::class,
+        FinanceBudgetEntity::class
     ],
-    version = 3,
+    version = 5,
     exportSchema = true
 )
 abstract class WorkLedgerDatabase : RoomDatabase() {
@@ -40,6 +45,7 @@ abstract class WorkLedgerDatabase : RoomDatabase() {
     abstract fun attachmentDao(): AttachmentDao
     abstract fun settingsDao(): SettingsDao
     abstract fun structuredConfigDao(): StructuredConfigDao
+    abstract fun financeDao(): FinanceDao
 
     companion object {
         @Volatile
@@ -156,6 +162,128 @@ abstract class WorkLedgerDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS finance_categories (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        name TEXT NOT NULL,
+                        type TEXT NOT NULL,
+                        iconKey TEXT NOT NULL,
+                        isActive INTEGER NOT NULL,
+                        sortOrder INTEGER NOT NULL,
+                        createdAt INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_finance_categories_type_name ON finance_categories (type, name)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS savings_plans (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        name TEXT NOT NULL,
+                        savingsType TEXT NOT NULL,
+                        monthlyTargetPaise INTEGER NOT NULL,
+                        principalAmountPaise INTEGER NOT NULL,
+                        startDateMillis INTEGER NOT NULL,
+                        startYear INTEGER NOT NULL,
+                        startMonth INTEGER NOT NULL,
+                        dueDayOfMonth INTEGER,
+                        durationMonths INTEGER,
+                        maturityDateMillis INTEGER,
+                        expectedMaturityPaise INTEGER,
+                        targetAmountPaise INTEGER,
+                        interestRateBps INTEGER,
+                        institution TEXT NOT NULL,
+                        status TEXT NOT NULL,
+                        notes TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_savings_plans_status ON savings_plans (status)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_savings_plans_savingsType ON savings_plans (savingsType)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS recurring_expense_templates (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        name TEXT NOT NULL,
+                        expenseScope TEXT NOT NULL,
+                        categoryId INTEGER NOT NULL,
+                        expectedAmountPaise INTEGER NOT NULL,
+                        frequency TEXT NOT NULL,
+                        dueDayOfMonth INTEGER,
+                        startYear INTEGER NOT NULL,
+                        startMonth INTEGER NOT NULL,
+                        isActive INTEGER NOT NULL,
+                        notes TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_recurring_expense_templates_categoryId ON recurring_expense_templates (categoryId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_recurring_expense_templates_isActive ON recurring_expense_templates (isActive)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS finance_transactions (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        transactionType TEXT NOT NULL,
+                        categoryId INTEGER,
+                        amountPaise INTEGER NOT NULL,
+                        transactionDateMillis INTEGER NOT NULL,
+                        reportingYear INTEGER NOT NULL,
+                        reportingMonth INTEGER NOT NULL,
+                        title TEXT NOT NULL,
+                        description TEXT NOT NULL,
+                        merchant TEXT NOT NULL,
+                        paymentMethod TEXT NOT NULL,
+                        linkedClientExpenseId INTEGER,
+                        linkedSavingsPlanId INTEGER,
+                        linkedRecurringTemplateId INTEGER,
+                        attachmentId INTEGER,
+                        sourceType TEXT NOT NULL,
+                        sourceRef TEXT NOT NULL,
+                        notes TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_finance_transactions_reportingYear_reportingMonth ON finance_transactions (reportingYear, reportingMonth)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_finance_transactions_categoryId ON finance_transactions (categoryId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_finance_transactions_linkedSavingsPlanId ON finance_transactions (linkedSavingsPlanId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_finance_transactions_linkedClientExpenseId ON finance_transactions (linkedClientExpenseId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_finance_transactions_sourceRef ON finance_transactions (sourceRef)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS finance_budgets (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        reportingYear INTEGER NOT NULL,
+                        reportingMonth INTEGER NOT NULL,
+                        budgetAmountPaise INTEGER NOT NULL,
+                        isEnabled INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_finance_budgets_reportingYear_reportingMonth ON finance_budgets (reportingYear, reportingMonth)")
+            }
+        }
+
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE finance_transactions ADD COLUMN isCompleted INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE finance_transactions ADD COLUMN deductFromMonthlyBalance INTEGER NOT NULL DEFAULT 1")
+            }
+        }
+
         fun getInstance(context: Context): WorkLedgerDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -163,7 +291,7 @@ abstract class WorkLedgerDatabase : RoomDatabase() {
                     WorkLedgerDatabase::class.java,
                     "sk_workledger.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build()
                     .also { INSTANCE = it }
             }

@@ -21,7 +21,7 @@ import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 data class BackupPayload(
-    val schemaVersion: Int = 3,
+    val schemaVersion: Int = 5,
     val exportedAt: Long = System.currentTimeMillis(),
     val appName: String = "SK WorkLedger",
     val clients: List<ClientEntity> = emptyList(),
@@ -38,7 +38,12 @@ data class BackupPayload(
     val portalInstallationRecords: List<PortalInstallationRecordEntity>? = null,
     val monthlyPackages: List<MonthlyPackageEntity>? = null,
     val monthlyPackageProgress: List<MonthlyPackageProgressEntity>? = null,
-    val documentPreferences: List<DocumentPreferenceEntity>? = null
+    val documentPreferences: List<DocumentPreferenceEntity>? = null,
+    val financeCategories: List<FinanceCategoryEntity>? = null,
+    val savingsPlans: List<SavingsPlanEntity>? = null,
+    val recurringExpenseTemplates: List<RecurringExpenseTemplateEntity>? = null,
+    val financeTransactions: List<FinanceTransactionEntity>? = null,
+    val financeBudgets: List<FinanceBudgetEntity>? = null
 )
 
 data class BackupManifest(
@@ -70,7 +75,12 @@ class BackupManager(
                 portalInstallationRecords = db.structuredConfigDao().getAllInstallations(),
                 monthlyPackages = db.structuredConfigDao().getAllPackages(),
                 monthlyPackageProgress = db.structuredConfigDao().getAllPackageProgress(),
-                documentPreferences = db.structuredConfigDao().getAllDocumentPreferences()
+                documentPreferences = db.structuredConfigDao().getAllDocumentPreferences(),
+                financeCategories = db.financeDao().getAllCategories(),
+                savingsPlans = db.financeDao().getAllSavingsPlans(),
+                recurringExpenseTemplates = db.financeDao().getAllRecurringTemplates(),
+                financeTransactions = db.financeDao().getAllTransactions(),
+                financeBudgets = db.financeDao().getAllBudgets()
             )
             val payloadJson = gson.toJson(payload)
             val payloadBytes = payloadJson.toByteArray(Charsets.UTF_8)
@@ -186,6 +196,11 @@ class BackupManager(
                 db.structuredConfigDao().deleteAllPackages()
                 db.structuredConfigDao().deleteAllInstallations()
                 db.structuredConfigDao().deleteAllOptions()
+                db.financeDao().deleteAllTransactions()
+                db.financeDao().deleteAllRecurringTemplates()
+                db.financeDao().deleteAllSavingsPlans()
+                db.financeDao().deleteAllBudgets()
+                db.financeDao().deleteAllCategories()
 
                 payload.clients.forEach { db.clientDao().insert(it) }
                 if (payload.serviceCategories.isNotEmpty()) db.serviceDao().insertCategories(payload.serviceCategories)
@@ -202,6 +217,22 @@ class BackupManager(
                 payload.monthlyPackages?.forEach { db.structuredConfigDao().insertPackage(it) }
                 payload.monthlyPackageProgress?.forEach { db.structuredConfigDao().savePackageProgress(it) }
                 payload.documentPreferences?.forEach { db.structuredConfigDao().saveDocumentPreference(it) }
+                payload.financeCategories?.let { if (it.isNotEmpty()) db.financeDao().insertCategories(it) }
+                payload.savingsPlans?.forEach { db.financeDao().insertSavingsPlan(it) }
+                payload.recurringExpenseTemplates?.forEach { db.financeDao().insertRecurringTemplate(it) }
+                payload.financeTransactions?.let { list ->
+                    if (list.isNotEmpty()) {
+                        val normalized = if (payload.schemaVersion < 5) {
+                            list.map { it.copy(isCompleted = true, deductFromMonthlyBalance = true) }
+                        } else list
+                        db.financeDao().insertTransactions(normalized)
+                    }
+                }
+                payload.financeBudgets?.forEach { db.financeDao().saveBudget(it) }
+            }
+            // Safely initialize default finance categories when restoring older v1-v3 backups
+            if (payload.financeCategories.isNullOrEmpty()) {
+                com.codemastersk.workledger.data.FinanceRepository(context, db).ensureDefaultCategories()
             }
 
             Result.success(payload.monthlyBills.size)

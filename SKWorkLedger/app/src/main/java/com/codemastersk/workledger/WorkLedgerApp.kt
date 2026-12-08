@@ -23,12 +23,17 @@ class WorkLedgerApp : Application() {
         WorkLedgerRepository(this, database)
     }
 
+    val financeRepository: com.codemastersk.workledger.data.FinanceRepository by lazy {
+        com.codemastersk.workledger.data.FinanceRepository(this, database)
+    }
+
     override fun onCreate() {
         super.onCreate()
         // Default to Free OTP Gateway's charcoal dark theme until settings load
         AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
         appScope.launch {
             DatabaseSeeder.seedIfEmpty(database)
+            financeRepository.ensureDefaultCategories()
             val settings = database.settingsDao().getSettings()
             applyThemeMode(settings?.themeMode ?: ThemeMode.DARK)
         }
