@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Base.Theme.SKWorkLedger" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/accent_primary</item>
+        <item name="colorOnPrimary">@color/accent_on_primary</item>
+        <item name="colorPrimaryContainer">@color/bg_elevated</item>
+        <item name="colorOnPrimaryContainer">@color/text_primary</item>
+
+        <item name="colorSecondary">@color/accent_link</item>
+        <item name="colorOnSecondary">@color/bg_app</item>
+        <item name="colorSecondaryContainer">@color/bg_elevated</item>
+        <item name="colorOnSecondaryContainer">@color/text_primary</item>
+
+        <item name="android:colorBackground">@color/bg_app</item>
+        <item name="colorOnBackground">@color/text_primary</item>
+        <item name="colorSurface">@color/bg_surface_primary</item>
+        <item name="colorOnSurface">@color/text_primary</item>
+        <item name="colorSurfaceVariant">@color/bg_elevated</item>
+        <item name="colorOnSurfaceVariant">@color/text_secondary</item>
+        <item name="colorSurfaceContainer">@color/bg_surface_primary</item>
+        <item name="colorSurfaceContainerLow">@color/bg_surface_primary</item>
+        <item name="colorSurfaceContainerHigh">@color/bg_dialog</item>
+        <item name="colorSurfaceContainerHighest">@color/bg_elevated</item>
+
+        <item name="elevationOverlayEnabled">false</item>
+        <item name="elevationOverlayColor">@android:color/transparent</item>
+
+        <item name="colorOutline">@color/border_default</item>
+        <item name="colorOutlineVariant">@color/divider_subtle</item>
+        <item name="colorError">@color/accent_error</item>
+        <item name="colorOnError">@color/accent_on_primary</item>
+
+        <item name="colorControlNormal">@color/text_secondary</item>
+        <item name="colorControlActivated">@color/accent_link</item>
+        <item name="android:textColorPrimary">@color/text_primary</item>
+        <item name="android:textColorSecondary">@color/text_secondary</item>
+        <item name="android:textColorHint">@color/text_placeholder</item>
+        <item name="android:textColorHighlight">#442563EB</item>
+
+        <item name="android:statusBarColor">@color/bg_app</item>
+        <item name="android:navigationBarColor">@color/bg_surface_primary</item>
+        <item name="android:windowLightStatusBar">true</item>
+
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.App.MaterialAlertDialog</item>
+        <item name="bottomSheetDialogTheme">@style/ThemeOverlay.App.BottomSheetDialog</item>
+    </style>
+
+    <style name="Theme.SKWorkLedger" parent="Base.Theme.SKWorkLedger" />
+</resources>

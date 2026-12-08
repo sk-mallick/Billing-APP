@@ -1,0 +1,23 @@
+# Android / Gradle build outputs & caches
+.gradle/
+.kotlin/
+build/
+**/build/
+local.properties
+*.iml
+.idea/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Generated release binaries, demos & temporary verification outputs
+*.apk
+*.aab
+*.mp4
+V4_Sample_PDFs/
+V4.1_Sample_PDFs/
+V4.2_Verified_PDFs/
+
+# OS files
+.DS_Store
+Thumbs.db

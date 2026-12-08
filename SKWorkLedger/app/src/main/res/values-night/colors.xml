@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Refined Charcoal Dark Financial Palette (exact specification tokens) -->
+    <color name="bg_app">#080808</color>
+    <color name="bg_header">#080808</color>
+    <color name="bg_surface_primary">#141414</color>
+    <color name="bg_card">#141414</color>
+    <color name="bg_surface_secondary">#1E1E1E</color>
+    <color name="bg_elevated">#1E1E1E</color>
+    <color name="bg_dialog">#242424</color>
+    <color name="bg_input">#141414</color>
+    <color name="bg_disabled">#262626</color>
+    <color name="border_default">#292929</color>
+    <color name="divider_subtle">#222222</color>
+
+    <!-- Text Hierarchy -->
+    <color name="text_primary">#F5F5F5</color>
+    <color name="text_secondary">#A8A8A8</color>
+    <color name="text_muted">#8A8A8A</color>
+    <color name="text_placeholder">#8C8C8C</color>
+    <color name="text_disabled">#5C5C5C</color>
+
+    <!-- Restrained Functional Accents -->
+    <color name="accent_primary">#2563EB</color>
+    <color name="accent_primary_pressed">#1D4ED8</color>
+    <color name="accent_on_primary">#FFFFFF</color>
+    <color name="accent_link">#60A5FA</color>
+    <color name="border_focused">#60A5FA</color>
+
+    <color name="accent_success">#22C55E</color>
+    <color name="accent_success_bg">#12291A</color>
+    <color name="accent_warning">#F59E0B</color>
+    <color name="accent_warning_bg">#2B200D</color>
+    <color name="accent_error">#EF4444</color>
+    <color name="accent_error_text">#F87171</color>
+    <color name="accent_error_bg">#2D1414</color>
+    <color name="accent_info">#38BDF8</color>
+    <color name="accent_info_bg">#0F2533</color>
+
+    <color name="progress_track">#262626</color>
+    <color name="avatar_bg">#1E1E1E</color>
+</resources>

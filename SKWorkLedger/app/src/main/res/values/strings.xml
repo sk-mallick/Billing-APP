@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SK WorkLedger</string>
+    <string name="dashboard_title">WorkLedger</string>
+    <string name="business_default">Code Master SK</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_clients">Clients</string>
+    <string name="nav_bills">Bills</string>
+    <string name="nav_payments">Payments</string>
+</resources>

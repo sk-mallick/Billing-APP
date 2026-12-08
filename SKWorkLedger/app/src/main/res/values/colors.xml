@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Crisp Neutral Light Financial Palette -->
+    <color name="bg_app">#F7F7F8</color>
+    <color name="bg_header">#F7F7F8</color>
+    <color name="bg_surface_primary">#FFFFFF</color>
+    <color name="bg_card">#FFFFFF</color>
+    <color name="bg_surface_secondary">#F0F1F3</color>
+    <color name="bg_elevated">#F0F1F3</color>
+    <color name="bg_dialog">#FFFFFF</color>
+    <color name="bg_input">#F4F5F7</color>
+    <color name="bg_disabled">#E5E7EB</color>
+    <color name="border_default">#E5E7EB</color>
+    <color name="divider_subtle">#EBECEF</color>
+
+    <!-- Text Hierarchy -->
+    <color name="text_primary">#111827</color>
+    <color name="text_secondary">#52525B</color>
+    <color name="text_muted">#71717A</color>
+    <color name="text_placeholder">#9CA3AF</color>
+    <color name="text_disabled">#A1A1AA</color>
+
+    <!-- Restrained Functional Accents -->
+    <color name="accent_primary">#2563EB</color>
+    <color name="accent_primary_pressed">#1D4ED8</color>
+    <color name="accent_on_primary">#FFFFFF</color>
+    <color name="accent_link">#2563EB</color>
+    <color name="border_focused">#2563EB</color>
+
+    <color name="accent_success">#16A34A</color>
+    <color name="accent_success_bg">#DCFCE7</color>
+    <color name="accent_warning">#D97706</color>
+    <color name="accent_warning_bg">#FEF3C7</color>
+    <color name="accent_error">#DC2626</color>
+    <color name="accent_error_text">#DC2626</color>
+    <color name="accent_error_bg">#FEE2E2</color>
+    <color name="accent_info">#0284C7</color>
+    <color name="accent_info_bg">#E0F2FE</color>
+
+    <color name="progress_track">#E5E7EB</color>
+    <color name="avatar_bg">#EFEFF1</color>
+
+    <color name="status_paid">@color/accent_success</color>
+    <color name="status_paid_bg">@color/accent_success_bg</color>
+    <color name="status_partial">@color/accent_warning</color>
+    <color name="status_partial_bg">@color/accent_warning_bg</color>
+    <color name="status_unpaid">@color/accent_error_text</color>
+    <color name="status_unpaid_bg">@color/accent_error_bg</color>
+    <color name="status_draft">@color/accent_info</color>
+    <color name="status_draft_bg">@color/accent_info_bg</color>
+    <color name="status_neutral">@color/text_secondary</color>
+    <color name="status_neutral_bg">@color/bg_elevated</color>
+
+    <color name="black">#000000</color>
+    <color name="white">#FFFFFF</color>
+</resources>
