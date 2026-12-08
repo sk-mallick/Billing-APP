@@ -10,7 +10,76 @@ import androidx.core.content.ContextCompat
 import com.codemastersk.workledger.R
 import com.codemastersk.workledger.domain.BillingEngine
 import com.codemastersk.workledger.domain.DistributionSegments
+import com.codemastersk.workledger.domain.SavingsDistribution
 import com.codemastersk.workledger.domain.YearlyFinanceMonthRow
+
+/**
+ * Refined Savings palette constants (charcoal-harmonious, flat, zero neon/gradients).
+ */
+object SavingsPalette {
+    val RD_BLUE = android.graphics.Color.parseColor("#60A5FA")
+    val FD_AMBER = android.graphics.Color.parseColor("#FBBF24")
+    val GENERAL_EMERALD = android.graphics.Color.parseColor("#34D399")
+}
+
+/**
+ * Thin horizontal segmented distribution bar for All-Time Confirmed Savings:
+ *   RD (#60A5FA) | FD (#FBBF24) | General Savings (#34D399).
+ * Zero-value segments are strictly hidden; empty state renders a clean charcoal track.
+ */
+class SavingsDistributionBarView @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyleAttr: Int = 0
+) : View(context, attrs, defStyleAttr) {
+
+    private var dist = SavingsDistribution(0f, 0f, 0f, 0.0, 0.0, 0.0)
+
+    private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = ContextCompat.getColor(context, R.color.progress_track)
+        style = Paint.Style.FILL
+    }
+    private val rdPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = SavingsPalette.RD_BLUE; style = Paint.Style.FILL }
+    private val fdPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = SavingsPalette.FD_AMBER; style = Paint.Style.FILL }
+    private val genPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = SavingsPalette.GENERAL_EMERALD; style = Paint.Style.FILL }
+    private val rect = RectF()
+
+    fun setDistribution(distribution: SavingsDistribution) {
+        dist = distribution
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        val r = h / 2f
+
+        rect.set(0f, 0f, w, h)
+        canvas.drawRoundRect(rect, r, r, trackPaint)
+
+        val parts = listOf(
+            dist.rdRatio to rdPaint,
+            dist.fdRatio to fdPaint,
+            dist.generalRatio to genPaint
+        ).filter { it.first > 0f }
+        if (parts.isEmpty()) return
+
+        val gap = if (parts.size > 1) 2.5f * resources.displayMetrics.density else 0f
+        val availW = (w - gap * (parts.size - 1)).coerceAtLeast(1f)
+        var x = 0f
+        parts.forEachIndexed { idx, (ratio, paint) ->
+            val segW = if (idx == parts.lastIndex) (w - x).coerceAtLeast(0f) else (availW * ratio).coerceAtLeast(h)
+            val right = minOf(w, x + segW)
+            if (right > x) {
+                rect.set(x, 0f, right, h)
+                canvas.drawRoundRect(rect, r, r, paint)
+            }
+            x = right + gap
+        }
+    }
+}
 
 /**
  * Compact segmented financial distribution bar:

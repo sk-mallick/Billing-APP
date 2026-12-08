@@ -550,6 +550,70 @@ class FinanceRepository(
     }
 
     /**
+     * Records multiple retrospective/selected RD monthly contributions atomically.
+     * - Creates a separate FinanceTransactionEntity for each selected month.
+     * - Skips any month already completed (>= target) to prevent duplicates.
+     * - For partially paid months, records only the remaining amount (or requested amount).
+     * - Assigns each deposit's reportingYear/reportingMonth to its respective selected month
+     *   so monthly deduction (when enabled) applies strictly to each respective month.
+     * - Never fabricates a specific day-of-month label when no actual date is supplied
+     *   (marks sourceType = "SAVINGS_BULK_MONTH" so UI displays month/year cleanly).
+     */
+    suspend fun recordBulkRdDeposits(
+        plan: SavingsPlanEntity,
+        year: Int,
+        selectedMonths: List<Int>,
+        monthlyAmountPaise: Long,
+        isCompleted: Boolean,
+        deductFromMonthlyBalance: Boolean,
+        knownPaymentDateMillis: Long? = null,
+        notes: String = ""
+    ): Int = db.withTransaction {
+        require(monthlyAmountPaise > 0L) { "Monthly contribution must be positive" }
+        val existingTxs = financeDao.getTransactionsForSavingsPlan(plan.id)
+        val slotsByMonth = FinanceEngine.evaluateRdYearMonthSlots(plan, existingTxs, year, monthlyAmountPaise)
+            .associateBy { it.month }
+        val now = System.currentTimeMillis()
+        var insertedCount = 0
+
+        for (month in selectedMonths.distinct().sorted()) {
+            if (month !in 1..12) continue
+            val slot = slotsByMonth[month] ?: continue
+            if (slot.isCompleted) continue // Strict duplicate prevention!
+            val amountForMonth = if (slot.isPartial) slot.remainingPaise else monthlyAmountPaise
+            if (amountForMonth <= 0L) continue
+
+            // If user provided a known date, store it; otherwise store month anchor with month-only sourceType
+            val txDateMillis = knownPaymentDateMillis ?: java.util.Calendar.getInstance().apply {
+                set(year, month - 1, 1, 12, 0, 0)
+                set(java.util.Calendar.MILLISECOND, 0)
+            }.timeInMillis
+
+            financeDao.insertTransaction(
+                FinanceTransactionEntity(
+                    transactionType = FinanceTxType.SAVINGS_CONTRIBUTION,
+                    amountPaise = amountForMonth,
+                    transactionDateMillis = txDateMillis,
+                    reportingYear = year,
+                    reportingMonth = month,
+                    title = plan.name,
+                    description = if (slot.isPartial) "RD completion deposit" else "RD deposit",
+                    paymentMethod = PaymentMethod.BANK_TRANSFER,
+                    linkedSavingsPlanId = plan.id,
+                    sourceType = if (knownPaymentDateMillis != null) FinanceSourceType.SAVINGS_DEPOSIT else "SAVINGS_BULK_MONTH",
+                    notes = notes.trim(),
+                    isCompleted = isCompleted,
+                    deductFromMonthlyBalance = deductFromMonthlyBalance,
+                    createdAt = now,
+                    updatedAt = now
+                )
+            )
+            insertedCount++
+        }
+        insertedCount
+    }
+
+    /**
      * Records a savings withdrawal or FD/RD maturity atomically:
      * - Principal returned -> SAVINGS_WITHDRAWAL (NOT counted as earned income!)
      * - Actual interest received -> SAVINGS_INTEREST (counted as earned income!)

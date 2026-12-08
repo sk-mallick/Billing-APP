@@ -28,6 +28,8 @@ import com.codemastersk.workledger.domain.YearlyFinanceSummary
 import com.codemastersk.workledger.ui.ContextMenuAction
 import com.codemastersk.workledger.ui.UiHelpers
 import com.codemastersk.workledger.ui.components.FinanceYearlyBarChartView
+import com.codemastersk.workledger.ui.components.SavingsDistributionBarView
+import com.codemastersk.workledger.ui.components.SavingsPalette
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -359,7 +361,7 @@ class FinanceSectionActivity : AppCompatActivity() {
         val sym = currencySymbol
         bodyCol.removeAllViews()
 
-        // Overall All-Time Confirmed Savings Card
+        // Overall All-Time Confirmed Savings Card + Thin Segmented Distribution Bar
         val (topCard, topCol) = makeCard()
         topCol.setPadding(dp(16), dp(14), dp(16), dp(14))
         topCol.addView(TextView(this).apply {
@@ -369,18 +371,61 @@ class FinanceSectionActivity : AppCompatActivity() {
         topCol.addView(TextView(this).apply {
             text = BillingEngine.formatCurrency(cum.totalConfirmedSavingsPaise, sym)
             textSize = 26f; setTypeface(null, Typeface.BOLD); fontFeatureSettings = "tnum"
-            setTextColor(ContextCompat.getColor(this@FinanceSectionActivity, R.color.accent_link))
-            setPadding(0, dp(2), 0, dp(4))
+            setTextColor(ContextCompat.getColor(this@FinanceSectionActivity, R.color.text_primary))
+            setPadding(0, dp(2), 0, dp(8))
         })
-        val parts = mutableListOf<String>()
-        if (cum.rdTotalPaise > 0L) parts.add("RD ${BillingEngine.formatCurrency(cum.rdTotalPaise, sym)}")
-        if (cum.fdTotalPaise > 0L) parts.add("FD ${BillingEngine.formatCurrency(cum.fdTotalPaise, sym)}")
-        if (cum.otherSavingsTotalPaise > 0L) parts.add("Other ${BillingEngine.formatCurrency(cum.otherSavingsTotalPaise, sym)}")
-        if (cum.pendingDepositsCount > 0) parts.add("${cum.pendingDepositsCount} pending (${BillingEngine.formatCurrency(cum.pendingDepositsPaise, sym)})")
-        if (parts.isNotEmpty()) {
+
+        if (cum.totalConfirmedSavingsPaise > 0L) {
+            val dist = FinanceEngine.calculateSavingsDistribution(cum)
+            topCol.addView(SavingsDistributionBarView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(7)).apply {
+                    bottomMargin = dp(10)
+                }
+                setDistribution(dist)
+            })
+
+            data class LegendItem(val colorInt: Int, val label: String, val amountPaise: Long, val pct: Double)
+            val legend = listOf(
+                LegendItem(SavingsPalette.RD_BLUE, "Recurring Deposit", cum.rdTotalPaise, dist.rdPercent),
+                LegendItem(SavingsPalette.FD_AMBER, "Fixed Deposit", cum.fdTotalPaise, dist.fdPercent),
+                LegendItem(SavingsPalette.GENERAL_EMERALD, "General Savings", cum.otherSavingsTotalPaise, dist.generalPercent)
+            ).filter { it.amountPaise > 0L }
+
+            legend.forEach { item ->
+                val lr = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, dp(3), 0, dp(3))
+                }
+                lr.addView(View(this).apply {
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        shape = android.graphics.drawable.GradientDrawable.OVAL
+                        setColor(item.colorInt)
+                    }
+                    layoutParams = LinearLayout.LayoutParams(dp(8), dp(8)).apply { marginEnd = dp(8) }
+                })
+                lr.addView(TextView(this).apply {
+                    text = item.label
+                    textSize = 12.5f
+                    setTextColor(ContextCompat.getColor(this@FinanceSectionActivity, R.color.text_secondary))
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                lr.addView(TextView(this).apply {
+                    text = "${BillingEngine.formatCurrency(item.amountPaise, sym)}  ·  ${String.format(java.util.Locale.US, "%.0f", item.pct)}%"
+                    textSize = 12.5f
+                    setTypeface(null, Typeface.BOLD)
+                    fontFeatureSettings = "tnum"
+                    setTextColor(ContextCompat.getColor(this@FinanceSectionActivity, R.color.text_primary))
+                })
+                topCol.addView(lr)
+            }
+        }
+        if (cum.pendingDepositsCount > 0) {
             topCol.addView(TextView(this).apply {
-                text = parts.joinToString(" · ")
-                textSize = 12f; setTextColor(ContextCompat.getColor(this@FinanceSectionActivity, R.color.text_secondary))
+                text = "${cum.pendingDepositsCount} pending deposit(s) · ${BillingEngine.formatCurrency(cum.pendingDepositsPaise, sym)} (excluded until completed)"
+                textSize = 11.5f
+                setTextColor(ContextCompat.getColor(this@FinanceSectionActivity, R.color.accent_warning))
+                setPadding(0, dp(6), 0, 0)
             })
         }
         bodyCol.addView(topCard)
@@ -438,9 +483,14 @@ class FinanceSectionActivity : AppCompatActivity() {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                 minimumHeight = dp(58); setPadding(dp(14), dp(10), dp(8), dp(10))
             }
+            val planAccentColor = when (p.savingsType) {
+                SavingsType.RD -> SavingsPalette.RD_BLUE
+                SavingsType.FD -> SavingsPalette.FD_AMBER
+                else -> SavingsPalette.GENERAL_EMERALD
+            }
             row.addView(ImageView(this).apply {
                 setImageResource(FinanceIconMapper.iconForSavingsType(p.savingsType))
-                imageTintList = ContextCompat.getColorStateList(this@FinanceSectionActivity, R.color.accent_link)
+                imageTintList = android.content.res.ColorStateList.valueOf(planAccentColor)
                 layoutParams = LinearLayout.LayoutParams(dp(19), dp(19)).apply { marginEnd = dp(10) }
             })
             val mid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) }
@@ -469,6 +519,11 @@ class FinanceSectionActivity : AppCompatActivity() {
                     actions.add(ContextMenuAction(R.drawable.ic_add, "Add Deposit") {
                         FinanceSheets.showDepositFormSheet(this, lifecycleScope, repo, sym, selectedYear, selectedMonth, preselectedPlanId = p.id) { refresh() }
                     })
+                    if (p.savingsType == SavingsType.RD) {
+                        actions.add(ContextMenuAction(R.drawable.ic_calendar, "Select Multiple Months") {
+                            FinanceSheets.showBulkRdDepositSheet(this, lifecycleScope, repo, sym, p, selectedYear) { refresh() }
+                        })
+                    }
                 }
                 actions.add(ContextMenuAction(R.drawable.ic_edit, "Edit / Rename Plan") {
                     FinanceSheets.showSavingsPlanSheet(this, lifecycleScope, repo, sym, p) { refresh() }
@@ -545,8 +600,13 @@ class FinanceSectionActivity : AppCompatActivity() {
                         isDeposit -> "Deposited"
                         else -> FinanceTxType.displayLabel(tx.transactionType)
                     }
+                    val dateDisplay = if (tx.sourceType == "SAVINGS_BULK_MONTH") {
+                        "${BillingEngine.monthShort(tx.reportingMonth)} ${tx.reportingYear}"
+                    } else {
+                        UiHelpers.formatDate(tx.transactionDateMillis)
+                    }
                     l.addView(TextView(this).apply {
-                        text = "${UiHelpers.formatDate(tx.transactionDateMillis)} · $statusTag"
+                        text = "$dateDisplay · $statusTag"
                         textSize = 11.5f
                         setTextColor(ContextCompat.getColor(this@FinanceSectionActivity, if (isDeposit && !tx.isCompleted) R.color.accent_warning else R.color.text_muted))
                     })

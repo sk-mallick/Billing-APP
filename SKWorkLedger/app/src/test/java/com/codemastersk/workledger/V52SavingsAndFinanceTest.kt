@@ -201,4 +201,50 @@ class V52SavingsAndFinanceTest {
         assertEquals(200000L, rec.setTotalResultPaise)
         assertEquals(250000L, rec.addAdditionalResultPaise)
     }
+
+    @Test
+    fun testK_savingsDistributionPercentagesExcludePendingAndHandleEmpty() {
+        // Empty confirmed savings -> all zeros cleanly
+        val emptyCum = FinanceEngine.calculateCumulativeSavings(listOf(rdPlan, fdPlan), emptyList())
+        val emptyDist = FinanceEngine.calculateSavingsDistribution(emptyCum)
+        assertEquals(0f, emptyDist.rdRatio, 0.0001f)
+        assertEquals(0f, emptyDist.fdRatio, 0.0001f)
+        assertEquals(0f, emptyDist.generalRatio, 0.0001f)
+
+        // RD ₹12,000 + FD ₹6,000 + Pending RD ₹3,000 (excluded!) -> 66.7% RD, 33.3% FD, 0% General
+        val txs = listOf(
+            FinanceTransactionEntity(id = 1, transactionType = FinanceTxType.SAVINGS_CONTRIBUTION, amountPaise = 1200000L, transactionDateMillis = dateMs(2026, 10, 1), reportingYear = 2026, reportingMonth = 10, linkedSavingsPlanId = rdPlan.id, isCompleted = true, deductFromMonthlyBalance = false),
+            FinanceTransactionEntity(id = 2, transactionType = FinanceTxType.SAVINGS_CONTRIBUTION, amountPaise = 600000L, transactionDateMillis = dateMs(2026, 10, 1), reportingYear = 2026, reportingMonth = 10, linkedSavingsPlanId = fdPlan.id, isCompleted = true, deductFromMonthlyBalance = false),
+            FinanceTransactionEntity(id = 3, transactionType = FinanceTxType.SAVINGS_CONTRIBUTION, amountPaise = 300000L, transactionDateMillis = dateMs(2026, 11, 1), reportingYear = 2026, reportingMonth = 11, linkedSavingsPlanId = rdPlan.id, isCompleted = false, deductFromMonthlyBalance = false)
+        )
+        val cum = FinanceEngine.calculateCumulativeSavings(listOf(rdPlan, fdPlan), txs)
+        assertEquals(1800000L, cum.totalConfirmedSavingsPaise)
+        val dist = FinanceEngine.calculateSavingsDistribution(cum)
+        assertEquals(66.7, dist.rdPercent, 0.01)
+        assertEquals(33.3, dist.fdPercent, 0.01)
+        assertEquals(0.0, dist.generalPercent, 0.01)
+        assertEquals(0f, dist.generalRatio, 0.0001f)
+    }
+
+    @Test
+    fun testL_rdYearMonthSlotsDetectCompletedAndPartialMonths() {
+        val txs = listOf(
+            // Aug: full ₹3,000 completed -> must be locked against duplicates
+            FinanceTransactionEntity(id = 1, transactionType = FinanceTxType.SAVINGS_CONTRIBUTION, amountPaise = 300000L, transactionDateMillis = dateMs(2026, 8, 10), reportingYear = 2026, reportingMonth = 8, linkedSavingsPlanId = rdPlan.id, isCompleted = true, deductFromMonthlyBalance = false),
+            // Sep: partial ₹1,500 completed -> must remain selectable with ₹1,500 remaining
+            FinanceTransactionEntity(id = 2, transactionType = FinanceTxType.SAVINGS_CONTRIBUTION, amountPaise = 150000L, transactionDateMillis = dateMs(2026, 9, 10), reportingYear = 2026, reportingMonth = 9, linkedSavingsPlanId = rdPlan.id, isCompleted = true, deductFromMonthlyBalance = false),
+            // Oct: pending ₹3,000 -> NOT completed, full ₹3,000 remaining
+            FinanceTransactionEntity(id = 3, transactionType = FinanceTxType.SAVINGS_CONTRIBUTION, amountPaise = 300000L, transactionDateMillis = dateMs(2026, 10, 10), reportingYear = 2026, reportingMonth = 10, linkedSavingsPlanId = rdPlan.id, isCompleted = false, deductFromMonthlyBalance = false)
+        )
+        val slots = FinanceEngine.evaluateRdYearMonthSlots(rdPlan, txs, 2026).associateBy { it.month }
+        assertEquals(true, slots[8]!!.isCompleted)
+        assertEquals(0L, slots[8]!!.remainingPaise)
+        assertEquals(false, slots[9]!!.isCompleted)
+        assertEquals(true, slots[9]!!.isPartial)
+        assertEquals(150000L, slots[9]!!.remainingPaise)
+        assertEquals(false, slots[10]!!.isCompleted)
+        assertEquals(300000L, slots[10]!!.remainingPaise)
+        assertEquals(false, slots[11]!!.isCompleted)
+        assertEquals(300000L, slots[11]!!.remainingPaise)
+    }
 }

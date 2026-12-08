@@ -398,16 +398,17 @@ class FinanceFragment : Fragment() {
             })
             savCol.addView(totalRow)
 
-            // Compact type breakdown rows (RD / FD / General)
-            val typeRows = mutableListOf<Triple<Int, String, Long>>()
+            // Compact type breakdown rows (RD / FD / General) with consistent Savings palette colors
+            data class TypeRowSpec(val iconRes: Int, val colorInt: Int, val label: String, val amountPaise: Long)
+            val typeRows = mutableListOf<TypeRowSpec>()
             val hasRdPlan = data.savingsProgress.any { it.plan.savingsType == SavingsType.RD }
             val hasFdPlan = data.savingsProgress.any { it.plan.savingsType == SavingsType.FD }
             val hasOtherPlan = data.savingsProgress.any { it.plan.savingsType != SavingsType.RD && it.plan.savingsType != SavingsType.FD }
-            if (cum.rdTotalPaise > 0L || hasRdPlan) typeRows.add(Triple(R.drawable.ic_calendar, "Recurring Deposit", cum.rdTotalPaise))
-            if (cum.fdTotalPaise > 0L || hasFdPlan) typeRows.add(Triple(R.drawable.ic_savings, "Fixed Deposit", cum.fdTotalPaise))
-            if (cum.otherSavingsTotalPaise > 0L || hasOtherPlan) typeRows.add(Triple(R.drawable.ic_finance, "General Savings", cum.otherSavingsTotalPaise))
+            if (cum.rdTotalPaise > 0L || hasRdPlan) typeRows.add(TypeRowSpec(R.drawable.ic_calendar, com.codemastersk.workledger.ui.components.SavingsPalette.RD_BLUE, "Recurring Deposit", cum.rdTotalPaise))
+            if (cum.fdTotalPaise > 0L || hasFdPlan) typeRows.add(TypeRowSpec(R.drawable.ic_savings, com.codemastersk.workledger.ui.components.SavingsPalette.FD_AMBER, "Fixed Deposit", cum.fdTotalPaise))
+            if (cum.otherSavingsTotalPaise > 0L || hasOtherPlan) typeRows.add(TypeRowSpec(R.drawable.ic_finance, com.codemastersk.workledger.ui.components.SavingsPalette.GENERAL_EMERALD, "General Savings", cum.otherSavingsTotalPaise))
 
-            typeRows.forEach { (iconRes, label, amountPaise) ->
+            typeRows.forEach { spec ->
                 addDivider(savCol)
                 val r = LinearLayout(ctx).apply {
                     orientation = LinearLayout.HORIZONTAL
@@ -417,18 +418,18 @@ class FinanceFragment : Fragment() {
                     setOnClickListener { openSection(FinanceSectionActivity.SECTION_SAVINGS) }
                 }
                 r.addView(ImageView(ctx).apply {
-                    setImageResource(iconRes)
-                    imageTintList = ContextCompat.getColorStateList(ctx, R.color.text_secondary)
+                    setImageResource(spec.iconRes)
+                    imageTintList = android.content.res.ColorStateList.valueOf(spec.colorInt)
                     layoutParams = LinearLayout.LayoutParams(dp(17), dp(17)).apply { marginEnd = dp(10) }
                 })
                 r.addView(TextView(ctx).apply {
-                    text = label
+                    text = spec.label
                     textSize = 13.5f
                     setTextColor(ContextCompat.getColor(ctx, R.color.text_primary))
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 })
                 r.addView(TextView(ctx).apply {
-                    text = BillingEngine.formatCurrency(amountPaise, sym)
+                    text = BillingEngine.formatCurrency(spec.amountPaise, sym)
                     textSize = 13.5f
                     setTypeface(null, Typeface.BOLD)
                     fontFeatureSettings = "tnum"

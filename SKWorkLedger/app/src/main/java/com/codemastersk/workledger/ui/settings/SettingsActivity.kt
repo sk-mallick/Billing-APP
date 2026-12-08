@@ -138,10 +138,10 @@ class SettingsActivity : AppCompatActivity() {
 
         // 5. About
         addGroup("About", listOf(
-            RowSpec(R.drawable.ic_info, "SK WorkLedger", "v5.2.0") {
+            RowSpec(R.drawable.ic_info, "SK WorkLedger", "v5.3.0") {
                 MaterialAlertDialogBuilder(this)
                     .setTitle("SK WorkLedger")
-                    .setMessage("Version 5.2.0\nOffline Monthly Client Billing & Personal Finance System for Code Master SK.\nAll data is stored locally on your device.")
+                    .setMessage("Version 5.3.0\nOffline Monthly Client Billing & Personal Finance System for Code Master SK.\nAll data is stored locally on your device.")
                     .setPositiveButton("OK", null)
                     .show()
             }

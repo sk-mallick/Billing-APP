@@ -684,6 +684,18 @@ object FinanceSheets {
                 // 1. Savings Plan dropdown (icon + distinguishable name + contextual New Savings Plan)
                 lateinit var planDropdown: IconDropdownField
                 lateinit var curAmt: com.codemastersk.workledger.ui.CurrencyInputField
+                val tvBulkRdLink = TextView(ctx).apply {
+                    text = "Select Multiple Months →"
+                    textSize = 13f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(ContextCompat.getColor(ctx, R.color.accent_link))
+                    setPadding(0, dp(ctx, 8), 0, dp(ctx, 2))
+                    visibility = if (!isEdit && selectedPlan.savingsType == SavingsType.RD) View.VISIBLE else View.GONE
+                    setOnClickListener {
+                        sheet.dismiss()
+                        showBulkRdDepositSheet(ctx, scope, repo, sym, selectedPlan, defaultYear, onSaved)
+                    }
+                }
                 planDropdown = addIconDropdownField(
                     ctx, content, "Savings Plan",
                     distinguishablePlanLabel(selectedPlan),
@@ -701,6 +713,7 @@ object FinanceSheets {
                             setOnClickListener {
                                 selectedPlan = p
                                 planDropdown.update(FinanceIconMapper.iconForSavingsType(p.savingsType), distinguishablePlanLabel(p))
+                                tvBulkRdLink.visibility = if (!isEdit && p.savingsType == SavingsType.RD) View.VISIBLE else View.GONE
                                 if (!isEdit) {
                                     val sug = suggestedAmountFor(p)
                                     curAmt.editText.setText(if (sug > 0L) (if (sug % 100L == 0L) (sug / 100L).toString() else String.format(java.util.Locale.US, "%.2f", sug / 100.0)) else "")
@@ -750,6 +763,7 @@ object FinanceSheets {
                     })
                     ps.show()
                 }
+                content.addView(tvBulkRdLink)
 
                 // 2. Prominent Amount (₹)
                 curAmt = UiHelpers.addCurrencyInput(ctx, content, "Amount *", sym, suggestedAmountFor(selectedPlan), "0")
@@ -980,6 +994,279 @@ object FinanceSheets {
                 withContext(Dispatchers.Main) { sheet.dismiss(); onSaved() }
             }
         }
+        sheet.show()
+    }
+
+    /**
+     * Quick Bulk RD Contribution Entry Sheet (Section 2):
+     * Allows selecting multiple previous/incomplete months in a compact 12-month grid
+     * and recording separate contribution records cleanly without duplicates.
+     * Defaults "Deduct from monthly balance" to OFF to protect historical monthly balances.
+     */
+    fun showBulkRdDepositSheet(
+        ctx: Context,
+        scope: CoroutineScope,
+        repo: FinanceRepository,
+        sym: String,
+        plan: SavingsPlanEntity,
+        initialYear: Int,
+        onSaved: () -> Unit
+    ) {
+        val (sheet, content, _) = UiHelpers.createExpandedBottomSheet(ctx, "Select Multiple Months")
+
+        var selectedYear = initialYear
+        val selectedMonths = linkedSetOf<Int>()
+        var slotsCache: List<com.codemastersk.workledger.domain.RdMonthSlotStatus> = emptyList()
+
+        // Top row: Plan name + standardised Year dropdown chip
+        val topRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(ctx, 6))
+        }
+        topRow.addView(TextView(ctx).apply {
+            text = plan.name
+            textSize = 14.5f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(ctx, R.color.text_primary))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+
+        lateinit var tvYearChip: TextView
+        lateinit var reloadGrid: () -> Unit
+        val (yearChipBox, yTv) = createCompactDropdownChip(ctx, selectedYear.toString()) {
+            val curY = Calendar.getInstance().get(Calendar.YEAR)
+            val years = (curY - 4..curY + 1).toList().reversed()
+            val idx = years.indexOf(selectedYear).coerceAtLeast(0)
+            UiHelpers.showSelectionSheet(ctx, "Select Year", years.map { it.toString() }, idx) { pos ->
+                selectedYear = years[pos]
+                tvYearChip.text = selectedYear.toString()
+                selectedMonths.clear()
+                reloadGrid()
+            }
+        }
+        tvYearChip = yTv
+        topRow.addView(yearChipBox)
+        content.addView(topRow)
+
+        // Editable monthly contribution amount (pre-filled with configured monthly target)
+        val curMonthly = UiHelpers.addCurrencyInput(
+            ctx, content, "Monthly Contribution *", sym,
+            plan.monthlyTargetPaise.takeIf { it > 0L } ?: 300000L, "3000"
+        )
+
+        // 12-Month selection grid container
+        content.addView(TextView(ctx).apply {
+            text = "Tap months to include (completed months are locked)"
+            textSize = 12f
+            setTextColor(ContextCompat.getColor(ctx, R.color.text_muted))
+            setPadding(0, dp(ctx, 10), 0, dp(ctx, 6))
+        })
+        val gridWrap = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(gridWrap)
+
+        // Live selection summary strip
+        val tvSummary = TextView(ctx).apply {
+            textSize = 13.5f
+            setTypeface(null, Typeface.BOLD)
+            fontFeatureSettings = "tnum"
+            setTextColor(ContextCompat.getColor(ctx, R.color.accent_link))
+            setPadding(0, dp(ctx, 10), 0, dp(ctx, 4))
+        }
+        content.addView(tvSummary)
+
+        // Independent checkboxes (Deduct defaults to FALSE for retrospective multi-month entry!)
+        lateinit var cbDeduct: CheckboxRowHandle
+        val cbCompleted = addAlignedCheckboxRow(
+            ctx, content,
+            label = "Deposit completed",
+            subtitle = "Uncheck to save selected months as pending",
+            initialChecked = true
+        ) { checked ->
+            cbDeduct.setEnabledState(checked)
+        }
+        cbDeduct = addAlignedCheckboxRow(
+            ctx, content,
+            label = "Deduct from monthly balance",
+            subtitle = "Off by default for past months; when enabled, deducts each deposit from its own month",
+            initialChecked = false
+        ) {}
+
+        // Optional actual payment date (never fabricated when left blank)
+        val extra = UiHelpers.addExpandableSection(ctx, content, "Additional details")
+        val optDateField = UiHelpers.addDatePickerField(ctx, extra, "Actual Payment Date (optional — leave blank if unknown)", null, allowFuture = false, optional = true)
+        val etNotes = UiHelpers.addLabeledInput(ctx, extra, "Notes (optional)", "", imeAction = android.view.inputmethod.EditorInfo.IME_ACTION_DONE)
+
+        fun updateSummaryText() {
+            val baseAmt = curMonthly.paiseOrZero()
+            val slotsByM = slotsCache.associateBy { it.month }
+            val totalPaise = selectedMonths.sumOf { m ->
+                val s = slotsByM[m]
+                if (s != null && s.isPartial) s.remainingPaise else baseAmt
+            }
+            tvSummary.text = if (selectedMonths.isEmpty()) {
+                "0 months selected · Total ${BillingEngine.formatCurrency(0L, sym)}"
+            } else {
+                val word = if (selectedMonths.size == 1) "month" else "months"
+                "${selectedMonths.size} $word selected · Total ${BillingEngine.formatCurrency(totalPaise, sym)}"
+            }
+        }
+
+        fun renderMonthGrid() {
+            gridWrap.removeAllViews()
+            val slotsByM = slotsCache.associateBy { it.month }
+            for (r in 0 until 3) {
+                val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+                for (c in 0 until 4) {
+                    val m = r * 4 + c + 1
+                    val slot = slotsByM[m]
+                    val isDone = slot?.isCompleted == true
+                    val isPartial = slot?.isPartial == true
+                    val isSelected = selectedMonths.contains(m)
+
+                    val cell = LinearLayout(ctx).apply {
+                        orientation = LinearLayout.VERTICAL
+                        gravity = Gravity.CENTER
+                        minimumHeight = dp(ctx, 54)
+                        setPadding(dp(ctx, 4), dp(ctx, 6), dp(ctx, 4), dp(ctx, 6))
+                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                            setMargins(dp(ctx, 3), dp(ctx, 3), dp(ctx, 3), dp(ctx, 3))
+                        }
+                        background = GradientDrawable().apply {
+                            cornerRadius = dp(ctx, 8).toFloat()
+                            when {
+                                isDone -> {
+                                    setColor(ContextCompat.getColor(ctx, R.color.accent_success_bg))
+                                    setStroke(dp(ctx, 1), ContextCompat.getColor(ctx, R.color.accent_success))
+                                }
+                                isSelected -> {
+                                    setColor(0x282563EB)
+                                    setStroke(dp(ctx, 1) * 2, ContextCompat.getColor(ctx, R.color.accent_primary))
+                                }
+                                else -> {
+                                    setColor(ContextCompat.getColor(ctx, R.color.bg_surface_secondary))
+                                    setStroke(dp(ctx, 1), ContextCompat.getColor(ctx, R.color.border_default))
+                                }
+                            }
+                        }
+                        alpha = if (isDone) 0.72f else 1f
+                        isClickable = !isDone
+                        if (!isDone) {
+                            setOnClickListener {
+                                if (!selectedMonths.add(m)) selectedMonths.remove(m)
+                                renderMonthGrid()
+                                updateSummaryText()
+                            }
+                        }
+                    }
+
+                    val topLine = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+                    topLine.addView(TextView(ctx).apply {
+                        text = BillingEngine.monthShort(m)
+                        textSize = 13f
+                        setTypeface(null, if (isSelected || isDone) Typeface.BOLD else Typeface.NORMAL)
+                        setTextColor(
+                            ContextCompat.getColor(
+                                ctx,
+                                when {
+                                    isDone -> R.color.accent_success
+                                    isSelected -> R.color.accent_link
+                                    else -> R.color.text_primary
+                                }
+                            )
+                        )
+                    })
+                    if (isDone || isSelected) {
+                        topLine.addView(ImageView(ctx).apply {
+                            setImageResource(R.drawable.ic_check)
+                            imageTintList = ContextCompat.getColorStateList(ctx, if (isDone) R.color.accent_success else R.color.accent_link)
+                            layoutParams = LinearLayout.LayoutParams(dp(ctx, 13), dp(ctx, 13)).apply { marginStart = dp(ctx, 3) }
+                        })
+                    }
+                    cell.addView(topLine)
+
+                    val statusSub = when {
+                        isDone -> "Paid"
+                        isPartial -> "${BillingEngine.formatCurrency(slot!!.remainingPaise, sym)} left"
+                        isSelected -> "Selected"
+                        else -> ""
+                    }
+                    if (statusSub.isNotEmpty()) {
+                        cell.addView(TextView(ctx).apply {
+                            text = statusSub
+                            textSize = 10f
+                            setTextColor(
+                                ContextCompat.getColor(
+                                    ctx,
+                                    when {
+                                        isDone -> R.color.accent_success
+                                        isPartial -> R.color.accent_warning
+                                        else -> R.color.accent_link
+                                    }
+                                )
+                            )
+                        })
+                    }
+                    row.addView(cell)
+                }
+                gridWrap.addView(row)
+            }
+        }
+
+        reloadGrid = {
+            scope.launch {
+                val txs = repo.getTransactionsForSavingsPlan(plan.id)
+                val targetAmt = curMonthly.paiseOrZero().takeIf { it > 0L } ?: plan.monthlyTargetPaise
+                slotsCache = FinanceEngine.evaluateRdYearMonthSlots(plan, txs, selectedYear, targetAmt)
+                // Remove any already-completed months if target changed
+                selectedMonths.removeAll { m -> slotsCache.find { it.month == m }?.isCompleted == true }
+                withContext(Dispatchers.Main) {
+                    renderMonthGrid()
+                    updateSummaryText()
+                }
+            }
+        }
+
+        curMonthly.editText.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+            override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: Editable?) = reloadGrid()
+        })
+
+        UiHelpers.addPrimarySheetButton(ctx, content, "Save Deposits") {
+            val amt = when (val res = curMonthly.parseStrictPaise()) {
+                is BillingEngine.CurrencyParseResult.Valid -> res.paise
+                else -> { curMonthly.setError("Enter monthly amount"); curMonthly.editText.requestFocus(); return@addPrimarySheetButton }
+            }
+            if (amt <= 0L) { curMonthly.setError("Must be greater than zero"); return@addPrimarySheetButton }
+            if (selectedMonths.isEmpty()) {
+                Toast.makeText(ctx, "Select at least one month", Toast.LENGTH_SHORT).show()
+                return@addPrimarySheetButton
+            }
+            val completed = cbCompleted.checkBox.isChecked
+            val deduct = completed && cbDeduct.checkBox.isChecked
+            val knownDate = optDateField.dateMillis
+            val notes = etNotes.text.toString()
+            scope.launch {
+                val count = repo.recordBulkRdDeposits(
+                    plan = plan,
+                    year = selectedYear,
+                    selectedMonths = selectedMonths.toList(),
+                    monthlyAmountPaise = amt,
+                    isCompleted = completed,
+                    deductFromMonthlyBalance = deduct,
+                    knownPaymentDateMillis = knownDate,
+                    notes = notes
+                )
+                withContext(Dispatchers.Main) {
+                    sheet.dismiss()
+                    Toast.makeText(ctx, "Recorded $count deposit(s) for ${plan.name}", Toast.LENGTH_SHORT).show()
+                    onSaved()
+                }
+            }
+        }
+
+        reloadGrid()
         sheet.show()
     }
 

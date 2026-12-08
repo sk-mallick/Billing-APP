@@ -63,6 +63,25 @@ data class DepositImpactPreview(
     val availableAfterDepositPaise: Long
 )
 
+data class SavingsDistribution(
+    val rdRatio: Float,
+    val fdRatio: Float,
+    val generalRatio: Float,
+    val rdPercent: Double,
+    val fdPercent: Double,
+    val generalPercent: Double
+)
+
+data class RdMonthSlotStatus(
+    val year: Int,
+    val month: Int,
+    val targetPaise: Long,
+    val confirmedPaise: Long,
+    val remainingPaise: Long,
+    val isCompleted: Boolean,
+    val isPartial: Boolean
+)
+
 data class DistributionSegments(
     val expenseRatio: Float,
     val savingsRatio: Float,
@@ -508,6 +527,65 @@ object FinanceEngine {
             monthlyDeductionPaise = monthlyDeduction,
             availableAfterDepositPaise = after
         )
+    }
+
+    /**
+     * Computes exact confirmed savings proportions for RD, FD, and General Savings.
+     * Pending deposits are strictly excluded; zero totals return all zeros cleanly.
+     */
+    fun calculateSavingsDistribution(cum: CumulativeSavingsSummary): SavingsDistribution {
+        val rd = cum.rdTotalPaise.coerceAtLeast(0L)
+        val fd = cum.fdTotalPaise.coerceAtLeast(0L)
+        val gen = cum.otherSavingsTotalPaise.coerceAtLeast(0L)
+        val total = rd + fd + gen
+        if (total <= 0L) {
+            return SavingsDistribution(0f, 0f, 0f, 0.0, 0.0, 0.0)
+        }
+        fun pct(v: Long): Double = BigDecimal(v)
+            .multiply(BigDecimal(100))
+            .divide(BigDecimal(total), 1, RoundingMode.HALF_UP)
+            .toDouble()
+        return SavingsDistribution(
+            rdRatio = rd.toFloat() / total.toFloat(),
+            fdRatio = fd.toFloat() / total.toFloat(),
+            generalRatio = gen.toFloat() / total.toFloat(),
+            rdPercent = pct(rd),
+            fdPercent = pct(fd),
+            generalPercent = pct(gen)
+        )
+    }
+
+    /**
+     * Evaluates all 12 months of [year] for an RD plan to support quick multi-month selection:
+     * identifies already-completed months (blocked from duplicates) and partial months (completable).
+     */
+    fun evaluateRdYearMonthSlots(
+        plan: SavingsPlanEntity,
+        planTransactions: List<FinanceTransactionEntity>,
+        year: Int,
+        overrideMonthlyTargetPaise: Long? = null
+    ): List<RdMonthSlotStatus> {
+        val target = (overrideMonthlyTargetPaise ?: plan.monthlyTargetPaise).coerceAtLeast(0L)
+        val confirmedByMonth = planTransactions
+            .filter { it.transactionType == FinanceTxType.SAVINGS_CONTRIBUTION && it.isCompleted && it.reportingYear == year }
+            .groupBy { it.reportingMonth }
+            .mapValues { (_, list) -> list.sumOf { it.amountPaise } }
+
+        return (1..12).map { m ->
+            val confirmed = confirmedByMonth[m] ?: 0L
+            val completed = target > 0L && confirmed >= target
+            val partial = confirmed > 0L && !completed
+            val remaining = if (target > 0L) maxOf(0L, target - confirmed) else 0L
+            RdMonthSlotStatus(
+                year = year,
+                month = m,
+                targetPaise = target,
+                confirmedPaise = confirmed,
+                remainingPaise = remaining,
+                isCompleted = completed,
+                isPartial = partial
+            )
+        }
     }
 
     /**
