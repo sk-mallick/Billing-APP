@@ -84,7 +84,7 @@ class FinanceFragment : Fragment() {
         val (periodChip, periodTv) = FinanceSheets.createCompactDropdownChip(
             ctx, "${BillingEngine.monthShort(selectedMonth)} $selectedYear"
         ) {
-            UiHelpers.showMonthYearPickerSheet(ctx, selectedMonth, selectedYear, "Select Month") { m, y ->
+            FinanceSheets.showInstantMonthYearPickerSheet(ctx, selectedMonth, selectedYear, "Select Month") { m, y ->
                 selectedMonth = m
                 selectedYear = y
                 tvPeriodLabel.text = "${BillingEngine.monthShort(m)} $y"
@@ -150,81 +150,93 @@ class FinanceFragment : Fragment() {
         val sym = currencySymbol
         bodyCol.removeAllViews()
 
-        // 2. Consolidated Monthly Financial Summary Card
+        // 2. Simplified Monthly Financial Summary Card (Received | Spent | Saved + optional Estimated Available)
+        val showAvailable = repo.isShowAvailableBalanceEnabled()
         val (summaryCard, sumCol) = makeCard()
         sumCol.setPadding(dp(16), dp(14), dp(16), dp(14))
 
-        val labelRow = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        labelRow.addView(TextView(ctx).apply {
-            text = "Available this month"
-            textSize = 12.5f
-            setTextColor(ContextCompat.getColor(ctx, R.color.text_secondary))
-        })
-        labelRow.addView(ImageView(ctx).apply {
-            setImageResource(R.drawable.ic_info)
-            imageTintList = ContextCompat.getColorStateList(ctx, R.color.text_muted)
-            contentDescription = "About monthly surplus"
-            setPadding(dp(6), dp(4), dp(6), dp(4))
-            layoutParams = LinearLayout.LayoutParams(dp(26), dp(24))
-            setOnClickListener {
-                MaterialAlertDialogBuilder(ctx)
-                    .setTitle("Available this month")
-                    .setMessage("Recorded monthly receipts minus recorded expenses and savings deposits deducted from this month.\n\nDeposits marked Pending or saved without monthly deduction do not reduce this balance. This reflects tracked monthly surplus, not your verified bank balance.")
-                    .setPositiveButton("OK", null)
-                    .show()
+        if (showAvailable) {
+            val labelRow = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
             }
-        })
-        sumCol.addView(labelRow)
-
-        val surplusColor = when {
-            s.availableSurplusPaise < 0L -> R.color.accent_error_text
-            s.availableSurplusPaise > 0L -> R.color.accent_success
-            else -> R.color.text_primary
-        }
-        sumCol.addView(TextView(ctx).apply {
-            text = FinanceEngine.formatSignedCurrency(s.availableSurplusPaise, sym)
-            textSize = 28f
-            setTypeface(null, Typeface.BOLD)
-            fontFeatureSettings = "tnum"
-            setTextColor(ContextCompat.getColor(ctx, surplusColor))
-            setPadding(0, dp(2), 0, dp(10))
-        })
-
-        val hasAnyFlow = s.totalCashInflowsPaise > 0L || s.totalCashOutflowsForExpensesPaise > 0L || s.netSavingsAllocationPaise != 0L
-        if (hasAnyFlow) {
-            sumCol.addView(FinanceDistributionBarView(ctx).apply {
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(6)).apply {
-                    bottomMargin = dp(12)
+            labelRow.addView(TextView(ctx).apply {
+                text = "Estimated Available"
+                textSize = 12.5f
+                setTextColor(ContextCompat.getColor(ctx, R.color.text_secondary))
+            })
+            labelRow.addView(ImageView(ctx).apply {
+                setImageResource(R.drawable.ic_info)
+                imageTintList = ContextCompat.getColorStateList(ctx, R.color.text_muted)
+                contentDescription = "About estimated available"
+                setPadding(dp(6), dp(4), dp(6), dp(4))
+                layoutParams = LinearLayout.LayoutParams(dp(26), dp(24))
+                setOnClickListener {
+                    MaterialAlertDialogBuilder(ctx)
+                        .setTitle("Estimated Available")
+                        .setMessage("Calculated from actual payments received this month minus recorded expenses and savings deducted from this month.\n\nThis is an estimate of tracked monthly surplus, not your actual bank balance.")
+                        .setPositiveButton("OK", null)
+                        .show()
                 }
-                setSegments(FinanceEngine.computeDistributionSegments(s))
+            })
+            sumCol.addView(labelRow)
+
+            val surplusColor = when {
+                s.availableSurplusPaise < 0L -> R.color.accent_error_text
+                s.availableSurplusPaise > 0L -> R.color.accent_success
+                else -> R.color.text_primary
+            }
+            sumCol.addView(TextView(ctx).apply {
+                text = FinanceEngine.formatSignedCurrency(s.availableSurplusPaise, sym)
+                textSize = 26f
+                setTypeface(null, Typeface.BOLD)
+                fontFeatureSettings = "tnum"
+                setTextColor(ContextCompat.getColor(ctx, surplusColor))
+                setPadding(0, dp(2), 0, dp(10))
+            })
+
+            val hasAnyFlow = s.totalCashInflowsPaise > 0L || s.totalCashOutflowsForExpensesPaise > 0L || s.netSavingsAllocationPaise != 0L
+            if (hasAnyFlow) {
+                sumCol.addView(FinanceDistributionBarView(ctx).apply {
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(6)).apply {
+                        bottomMargin = dp(12)
+                    }
+                    setSegments(FinanceEngine.computeDistributionSegments(s))
+                })
+            }
+        } else {
+            sumCol.addView(TextView(ctx).apply {
+                text = BillingEngine.periodLabel(selectedMonth, selectedYear)
+                textSize = 12f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(ctx, R.color.text_muted))
+                setPadding(0, 0, 0, dp(10))
             })
         }
 
-        // Aligned 3-column row: Received | Spent | Savings deducted
+        // Primary aligned 3-column row: Received | Spent | Saved
         val metricsRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+        val metricValueSize = if (showAvailable) 15.5f else 17.5f
         fun addMetricCell(label: String, value: String, colorRes: Int, onClick: () -> Unit) {
             val cell = LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
-                minimumHeight = dp(44)
+                minimumHeight = dp(48)
                 gravity = Gravity.CENTER_VERTICAL
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 setOnClickListener { onClick() }
             }
             cell.addView(TextView(ctx).apply {
                 text = label
-                textSize = 11.5f
+                textSize = 12f
                 setTextColor(ContextCompat.getColor(ctx, R.color.text_muted))
             })
             cell.addView(TextView(ctx).apply {
                 text = value
-                textSize = 15f
+                textSize = metricValueSize
                 setTypeface(null, Typeface.BOLD)
                 fontFeatureSettings = "tnum"
                 setTextColor(ContextCompat.getColor(ctx, colorRes))
-                setPadding(0, dp(2), 0, 0)
+                setPadding(0, dp(3), 0, 0)
             })
             metricsRow.addView(cell)
         }
@@ -234,7 +246,7 @@ class FinanceFragment : Fragment() {
         addMetricCell("Spent", BillingEngine.formatCurrency(s.totalExpensesPaise, sym), R.color.accent_warning) {
             openSection(FinanceSectionActivity.SECTION_EXPENSES)
         }
-        addMetricCell("Savings deducted", FinanceEngine.formatSignedCurrency(s.netSavingsAllocationPaise, sym), R.color.accent_link) {
+        addMetricCell("Saved", BillingEngine.formatCurrency(s.confirmedSavedThisMonthPaise, sym), R.color.accent_link) {
             openSection(FinanceSectionActivity.SECTION_SAVINGS)
         }
         sumCol.addView(metricsRow)
@@ -265,7 +277,7 @@ class FinanceFragment : Fragment() {
         })
         actionsRow.addView(MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
             text = "Add Deposit"
-            icon = ContextCompat.getDrawable(ctx, R.drawable.ic_savings)
+            icon = ContextCompat.getDrawable(ctx, R.drawable.ic_payment_in)
             iconSize = dp(16)
             iconPadding = dp(6)
             iconTint = ContextCompat.getColorStateList(ctx, R.color.text_primary)

@@ -79,7 +79,9 @@ data class RdMonthSlotStatus(
     val confirmedPaise: Long,
     val remainingPaise: Long,
     val isCompleted: Boolean,
-    val isPartial: Boolean
+    val isPartial: Boolean,
+    val pendingPaise: Long = 0L,
+    val hasPending: Boolean = false
 )
 
 data class DistributionSegments(
@@ -115,7 +117,8 @@ data class MonthlyFinanceSummary(
     val budgetRemainingPaise: Long?,
     val hasRecordedExpenses: Boolean,
     val hasAmbiguousReimbursement: Boolean,
-    val categoryBreakdown: List<CategoryExpenseBreakdown>
+    val categoryBreakdown: List<CategoryExpenseBreakdown>,
+    val confirmedSavedThisMonthPaise: Long = 0L // all confirmed savings contributions in this month (excl. pending)
 )
 
 data class YearlyFinanceMonthRow(
@@ -235,6 +238,7 @@ object FinanceEngine {
         var penalties = 0L
         var refunds = 0L
         var savingsIn = 0L
+        var confirmedSavedThisMonth = 0L
         var savingsOutPrincipal = 0L
 
         val categoryTotals = mutableMapOf<Long, Long>()
@@ -275,9 +279,13 @@ object FinanceEngine {
                     }
                 }
                 FinanceTxType.SAVINGS_CONTRIBUTION -> {
-                    // Only CONFIRMED deposits with deductFromMonthlyBalance enabled reduce this month's available surplus
-                    if (tx.isCompleted && tx.deductFromMonthlyBalance) {
-                        savingsIn += tx.amountPaise
+                    // Track all confirmed savings contributions for this month (excl. pending)
+                    if (tx.isCompleted) {
+                        confirmedSavedThisMonth += tx.amountPaise
+                        // Only CONFIRMED deposits with deductFromMonthlyBalance enabled reduce this month's available surplus
+                        if (tx.deductFromMonthlyBalance) {
+                            savingsIn += tx.amountPaise
+                        }
                     }
                 }
                 FinanceTxType.SAVINGS_WITHDRAWAL -> {
@@ -360,7 +368,8 @@ object FinanceEngine {
             budgetRemainingPaise = budgetRem,
             hasRecordedExpenses = hasExpenseTx,
             hasAmbiguousReimbursement = hasAmbiguousReimb,
-            categoryBreakdown = breakdown
+            categoryBreakdown = breakdown,
+            confirmedSavedThisMonthPaise = confirmedSavedThisMonth
         )
     }
 
@@ -570,9 +579,14 @@ object FinanceEngine {
             .filter { it.transactionType == FinanceTxType.SAVINGS_CONTRIBUTION && it.isCompleted && it.reportingYear == year }
             .groupBy { it.reportingMonth }
             .mapValues { (_, list) -> list.sumOf { it.amountPaise } }
+        val pendingByMonth = planTransactions
+            .filter { it.transactionType == FinanceTxType.SAVINGS_CONTRIBUTION && !it.isCompleted && it.reportingYear == year }
+            .groupBy { it.reportingMonth }
+            .mapValues { (_, list) -> list.sumOf { it.amountPaise } }
 
         return (1..12).map { m ->
             val confirmed = confirmedByMonth[m] ?: 0L
+            val pending = pendingByMonth[m] ?: 0L
             val completed = target > 0L && confirmed >= target
             val partial = confirmed > 0L && !completed
             val remaining = if (target > 0L) maxOf(0L, target - confirmed) else 0L
@@ -583,7 +597,9 @@ object FinanceEngine {
                 confirmedPaise = confirmed,
                 remainingPaise = remaining,
                 isCompleted = completed,
-                isPartial = partial
+                isPartial = partial,
+                pendingPaise = pending,
+                hasPending = !completed && pending > 0L
             )
         }
     }

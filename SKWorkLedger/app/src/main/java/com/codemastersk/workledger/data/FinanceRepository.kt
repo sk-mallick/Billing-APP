@@ -59,10 +59,17 @@ class FinanceRepository(
     }
 
     fun getLastExpenseEntryMode(): String =
-        prefs.getString("last_expense_entry_mode", "INDIVIDUAL") ?: "INDIVIDUAL"
+        prefs.getString("last_expense_entry_mode", "MONTHLY_TOTAL") ?: "MONTHLY_TOTAL"
 
     fun setLastExpenseEntryMode(mode: String) {
         prefs.edit().putString("last_expense_entry_mode", mode).apply()
+    }
+
+    fun isShowAvailableBalanceEnabled(): Boolean =
+        prefs.getBoolean("show_available_balance", false)
+
+    fun setShowAvailableBalanceEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("show_available_balance", enabled).apply()
     }
 
     fun getLastExpenseCategoryId(): Long =

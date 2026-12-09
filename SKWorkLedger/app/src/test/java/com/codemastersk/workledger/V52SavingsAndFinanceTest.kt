@@ -256,4 +256,39 @@ class V52SavingsAndFinanceTest {
         assertEquals("100%", FinanceEngine.formatDistributionPercent(100.0))
         assertEquals("0%", FinanceEngine.formatDistributionPercent(0.0))
     }
+
+    @Test
+    fun testN_confirmedSavedThisMonthIncludesNonDeductedAndExcludesPending() {
+        val txs = listOf(
+            // Confirmed & deducted: ₹3,000
+            FinanceTransactionEntity(id = 1, transactionType = FinanceTxType.SAVINGS_CONTRIBUTION, amountPaise = 300000L, transactionDateMillis = dateMs(2026, 12, 5), reportingYear = 2026, reportingMonth = 12, linkedSavingsPlanId = rdPlan.id, isCompleted = true, deductFromMonthlyBalance = true),
+            // Confirmed & NOT deducted (from existing savings): ₹5,000
+            FinanceTransactionEntity(id = 2, transactionType = FinanceTxType.SAVINGS_CONTRIBUTION, amountPaise = 500000L, transactionDateMillis = dateMs(2026, 12, 6), reportingYear = 2026, reportingMonth = 12, linkedSavingsPlanId = fdPlan.id, isCompleted = true, deductFromMonthlyBalance = false),
+            // Pending deposit: ₹2,000 (must NOT count in confirmedSavedThisMonth or availableSurplus)
+            FinanceTransactionEntity(id = 3, transactionType = FinanceTxType.SAVINGS_CONTRIBUTION, amountPaise = 200000L, transactionDateMillis = dateMs(2026, 12, 7), reportingYear = 2026, reportingMonth = 12, linkedSavingsPlanId = rdPlan.id, isCompleted = false, deductFromMonthlyBalance = true)
+        )
+        val summary = FinanceEngine.calculateMonthlySummary(
+            year = 2026, month = 12,
+            clientReceipts = receipt9675(2026, 12), // ₹9,675 received
+            monthTransactions = txs,
+            categoriesById = emptyMap()
+        )
+        // Saved this month = ₹3,000 + ₹5,000 = ₹8,000 (excludes ₹2,000 pending)
+        assertEquals(800000L, summary.confirmedSavedThisMonthPaise)
+        // Monthly deduction = ₹3,000 only -> Estimated Available = ₹9,675 - ₹3,000 = ₹6,675
+        assertEquals(300000L, summary.netSavingsAllocationPaise)
+        assertEquals(667500L, summary.availableSurplusPaise)
+    }
+
+    @Test
+    fun testO_rdYearMonthSlotsExposePendingFlagSeparatelyFromCompleted() {
+        val txs = listOf(
+            FinanceTransactionEntity(id = 1, transactionType = FinanceTxType.SAVINGS_CONTRIBUTION, amountPaise = 300000L, transactionDateMillis = dateMs(2026, 10, 10), reportingYear = 2026, reportingMonth = 10, linkedSavingsPlanId = rdPlan.id, isCompleted = false, deductFromMonthlyBalance = false)
+        )
+        val slots = FinanceEngine.evaluateRdYearMonthSlots(rdPlan, txs, 2026).associateBy { it.month }
+        assertEquals(false, slots[10]!!.isCompleted)
+        assertEquals(true, slots[10]!!.hasPending)
+        assertEquals(300000L, slots[10]!!.pendingPaise)
+        assertEquals(false, slots[11]!!.hasPending)
+    }
 }

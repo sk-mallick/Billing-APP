@@ -68,6 +68,127 @@ object FinanceSheets {
     private fun dp(ctx: Context, v: Int): Int = UiHelpers.dp(ctx, v)
 
     /**
+     * Compact instant-select Material Month & Year Picker (no Apply button):
+     * - Year stepper uses standard 22dp left/right chevrons with 48dp touch targets.
+     * - Changing the year updates only the picker grid; tapping a month immediately updates & closes.
+     */
+    fun showInstantMonthYearPickerSheet(
+        ctx: Context,
+        initialMonth: Int,
+        initialYear: Int,
+        title: String = "Select Month",
+        onSelected: (month: Int, year: Int) -> Unit
+    ) {
+        var pickedYear = initialYear
+        val (sheet, content, _) = UiHelpers.createExpandedBottomSheet(ctx, title)
+
+        // Year stepper row
+        val yearRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(ctx, 48)
+            background = ContextCompat.getDrawable(ctx, R.drawable.bg_box_outline)
+            setPadding(dp(ctx, 4), 0, dp(ctx, 4), 0)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(ctx, 4)
+                bottomMargin = dp(ctx, 14)
+            }
+        }
+        val tvYear = TextView(ctx).apply {
+            text = pickedYear.toString()
+            textSize = 16f
+            gravity = Gravity.CENTER
+            fontFeatureSettings = "tnum"
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(ctx, R.color.text_primary))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val monthButtons = mutableListOf<TextView>()
+        fun styleMonthButtons() {
+            monthButtons.forEachIndexed { idx, btn ->
+                val isSel = (idx + 1) == initialMonth && pickedYear == initialYear
+                btn.background = GradientDrawable().apply {
+                    cornerRadius = dp(ctx, 10).toFloat()
+                    if (isSel) {
+                        setColor(ContextCompat.getColor(ctx, R.color.accent_primary))
+                    } else {
+                        setColor(ContextCompat.getColor(ctx, R.color.bg_surface_secondary))
+                        setStroke(dp(ctx, 1), ContextCompat.getColor(ctx, R.color.border_default))
+                    }
+                }
+                btn.setTextColor(
+                    ContextCompat.getColor(ctx, if (isSel) R.color.accent_on_primary else R.color.text_primary)
+                )
+                btn.setTypeface(null, if (isSel) Typeface.BOLD else Typeface.NORMAL)
+            }
+        }
+        val btnPrevY = ImageButton(ctx).apply {
+            setImageResource(R.drawable.ic_chevron_right)
+            rotation = 180f
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            background = null
+            imageTintList = ContextCompat.getColorStateList(ctx, R.color.text_secondary)
+            contentDescription = "Previous year"
+            setPadding(dp(ctx, 13), dp(ctx, 13), dp(ctx, 13), dp(ctx, 13))
+            layoutParams = LinearLayout.LayoutParams(dp(ctx, 48), dp(ctx, 48))
+            setOnClickListener {
+                pickedYear--
+                tvYear.text = pickedYear.toString()
+                styleMonthButtons()
+            }
+        }
+        val btnNextY = ImageButton(ctx).apply {
+            setImageResource(R.drawable.ic_chevron_right)
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            background = null
+            imageTintList = ContextCompat.getColorStateList(ctx, R.color.text_secondary)
+            contentDescription = "Next year"
+            setPadding(dp(ctx, 13), dp(ctx, 13), dp(ctx, 13), dp(ctx, 13))
+            layoutParams = LinearLayout.LayoutParams(dp(ctx, 48), dp(ctx, 48))
+            setOnClickListener {
+                pickedYear++
+                tvYear.text = pickedYear.toString()
+                styleMonthButtons()
+            }
+        }
+        yearRow.addView(btnPrevY)
+        yearRow.addView(tvYear)
+        yearRow.addView(btnNextY)
+        content.addView(yearRow)
+
+        // Evenly spaced 3-column x 4-row month grid (tap immediately selects & closes)
+        for (r in 0 until 4) {
+            val row = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = if (r < 3) dp(ctx, 8) else dp(ctx, 4)
+                }
+            }
+            for (c in 0 until 3) {
+                val monthNum = r * 3 + c + 1
+                val cell = TextView(ctx).apply {
+                    text = BillingEngine.monthShort(monthNum)
+                    textSize = 14f
+                    gravity = Gravity.CENTER
+                    minHeight = dp(ctx, 48)
+                    layoutParams = LinearLayout.LayoutParams(0, dp(ctx, 48), 1f).apply {
+                        if (c > 0) marginStart = dp(ctx, 8)
+                    }
+                    setOnClickListener {
+                        sheet.dismiss()
+                        onSelected(monthNum, pickedYear)
+                    }
+                }
+                monthButtons.add(cell)
+                row.addView(cell)
+            }
+            content.addView(row)
+        }
+        styleMonthButtons()
+        sheet.show()
+    }
+
+    /**
      * Standardised compact header dropdown chip (e.g. "Dec 2026" or "2026")
      * with crisp 20dp Material downward chevron (ic_chevron_down) — zero tiny triangle chars.
      */
@@ -398,14 +519,14 @@ object FinanceSheets {
                     clientExpCandidates.find { it.expense.id == eid }
                 }
 
-                // Compact Individual | Monthly Total segmented selector
-                val btnIndiv = MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-                    text = "Individual"; isAllCaps = false; textSize = 13f
-                    layoutParams = LinearLayout.LayoutParams(0, dp(ctx, 40), 1f).apply { marginEnd = dp(ctx, 6) }
-                }
+                // Compact Monthly Total (default) | Individual segmented selector
                 val btnMonthly = MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
                     text = "Monthly Total"; isAllCaps = false; textSize = 13f
-                    layoutParams = LinearLayout.LayoutParams(0, dp(ctx, 40), 1f).apply { marginStart = dp(ctx, 6) }
+                    layoutParams = LinearLayout.LayoutParams(0, dp(ctx, 42), 1f).apply { marginEnd = dp(ctx, 6) }
+                }
+                val btnIndiv = MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+                    text = "Individual"; isAllCaps = false; textSize = 13f
+                    layoutParams = LinearLayout.LayoutParams(0, dp(ctx, 42), 1f).apply { marginStart = dp(ctx, 6) }
                 }
                 if (!isEdit) {
                     val modeRow = LinearLayout(ctx).apply {
@@ -414,7 +535,7 @@ object FinanceSheets {
                             bottomMargin = dp(ctx, 6)
                         }
                     }
-                    modeRow.addView(btnIndiv); modeRow.addView(btnMonthly)
+                    modeRow.addView(btnMonthly); modeRow.addView(btnIndiv)
                     content.addView(modeRow)
                 }
 
@@ -488,7 +609,7 @@ object FinanceSheets {
                     BillingEngine.periodLabel(pickedMonth, pickedYear),
                     R.drawable.ic_calendar
                 ) {
-                    UiHelpers.showMonthYearPickerSheet(ctx, pickedMonth, pickedYear, "Select Month") { m, y ->
+                    showInstantMonthYearPickerSheet(ctx, pickedMonth, pickedYear, "Select Month") { m, y ->
                         pickedMonth = m; pickedYear = y
                         monthDropdown.update(R.drawable.ic_calendar, BillingEngine.periodLabel(m, y))
                         refreshOverlapHint()
@@ -1182,8 +1303,8 @@ object FinanceSheets {
         }
         addLegendBadge(R.color.bg_surface_secondary, R.color.border_default, "Available")
         addLegendBadge(R.color.accent_primary, null, "Selected")
-        addLegendBadge(R.color.tile_completed_fg, null, "Completed", hasCheck = true, checkColorRes = R.color.tile_completed_fg)
-        addLegendBadge(R.color.tile_partial_border, null, "Partial")
+        addLegendBadge(R.color.tile_completed_fg, null, "Deposited", hasCheck = true, checkColorRes = R.color.tile_completed_fg)
+        addLegendBadge(R.color.tile_partial_border, null, "Pending")
         content.addView(legendRow)
 
         // 5. Concise Independent Checkboxes (Deduct defaults to FALSE for retrospective multi-month entry)
@@ -1307,6 +1428,8 @@ object FinanceSheets {
                     val slot = slotsByM[m]
                     val isDone = slot?.isCompleted == true
                     val isPartial = !isDone && slot?.isPartial == true
+                    val isPending = !isDone && !isPartial && slot?.hasPending == true
+                    val isAmber = isPartial || isPending
                     val isSelected = selectedMonths.contains(m)
 
                     val cell = LinearLayout(ctx).apply {
@@ -1332,7 +1455,7 @@ object FinanceSheets {
                                     setColor(ContextCompat.getColor(ctx, R.color.tile_selected_bg))
                                     setStroke(dp(ctx, 2), ContextCompat.getColor(ctx, R.color.accent_primary))
                                 }
-                                isPartial -> {
+                                isAmber -> {
                                     setColor(ContextCompat.getColor(ctx, R.color.tile_partial_bg))
                                     setStroke(dp(ctx, 1), ContextCompat.getColor(ctx, R.color.tile_partial_border))
                                 }
@@ -1359,14 +1482,14 @@ object FinanceSheets {
                     topLine.addView(TextView(ctx).apply {
                         text = BillingEngine.monthShort(m)
                         textSize = 13.5f
-                        setTypeface(null, if (isSelected || isDone || isPartial) Typeface.BOLD else Typeface.NORMAL)
+                        setTypeface(null, if (isSelected || isDone || isAmber) Typeface.BOLD else Typeface.NORMAL)
                         setTextColor(
                             ContextCompat.getColor(
                                 ctx,
                                 when {
                                     isDone -> R.color.tile_completed_fg
                                     isSelected -> R.color.tile_selected_fg
-                                    isPartial -> R.color.tile_partial_fg
+                                    isAmber -> R.color.tile_partial_fg
                                     else -> R.color.text_primary
                                 }
                             )
@@ -1386,9 +1509,9 @@ object FinanceSheets {
                     }
                     cell.addView(topLine)
 
-                    if (isPartial && !isSelected) {
+                    if (isAmber && !isSelected) {
                         cell.addView(TextView(ctx).apply {
-                            text = "${BillingEngine.formatCurrency(slot!!.remainingPaise, sym)} left"
+                            text = if (isPartial) "${BillingEngine.formatCurrency(slot!!.remainingPaise, sym)} left" else "Pending"
                             textSize = 9.5f
                             maxLines = 1
                             fontFeatureSettings = "tnum"
@@ -1636,7 +1759,7 @@ object FinanceSheets {
         val curMonthlyTarget = UiHelpers.addCurrencyInput(ctx, rdFieldsWrap, "Monthly Contribution", sym, existing?.monthlyTargetPaise ?: 300000L, "3000")
         lateinit var startMonthDrop: IconDropdownField
         startMonthDrop = addIconDropdownField(ctx, rdStartMonthWrap, "Starting Month", BillingEngine.periodLabel(startMonth, startYear), R.drawable.ic_calendar) {
-            UiHelpers.showMonthYearPickerSheet(ctx, startMonth, startYear, "Starting Month") { m, y ->
+            showInstantMonthYearPickerSheet(ctx, startMonth, startYear, "Starting Month") { m, y ->
                 startMonth = m; startYear = y
                 startMonthDrop.update(R.drawable.ic_calendar, BillingEngine.periodLabel(m, y))
             }
@@ -1650,8 +1773,8 @@ object FinanceSheets {
             addAlignedCheckboxRow(
                 ctx, fdFieldsWrap,
                 "Record initial deposit now",
-                "Adds principal to confirmed savings",
-                initialChecked = true
+                "Optional — adds principal to confirmed savings immediately",
+                initialChecked = false
             ) { checked ->
                 cbFdDeduct?.setEnabledState(checked)
             }
@@ -1662,7 +1785,7 @@ object FinanceSheets {
                 "Deduct from monthly balance",
                 "Uncheck if funded from existing savings",
                 initialChecked = false
-            ) {}
+            ) {}.also { it.setEnabledState(false) }
         } else null
 
         fun applyTypeFieldVisibility(t: String) {
